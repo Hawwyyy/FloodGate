@@ -1,27 +1,26 @@
 package com.example.floodgate.ui.dashboard
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import com.example.floodgate.ui.theme.*
 
-/** Bound Figma variables for FloodGate frame 95:377; existing app typography is reused. */
+/** Dashboard aliases onto the shared FloodGate tokens (Color.kt, Spacing.kt). */
 internal object DashboardTokens {
-    val Body = Color(0xFF111215)
-    val Information = com.example.floodgate.ui.theme.FloodGateAction
-    val Error = Color(0xFFFF0000)
-    val ErrorSurface = Color(0xFFFFE5E5)
-    val Success = Color(0xFF0DA500)
-    val SuccessSurface = Color(0xFFE7F6E5)
-    val Card = Color.White
-    val SecondaryBorder = Color(0xFFECEDEE)
-    val ActivitySurface = Color.White
-    val PagePadding = 20.dp
-    val SectionGap = 20.dp
-    val SmallGap = 8.dp
-    val CaptionGap = 4.dp
-    val CardRadius = 16.dp
-    val Icon = 20.dp
-    val NavigationIcon = 24.dp
-    val TouchTarget = 48.dp
-    val CardVerticalPadding = 16.dp
-    val HeaderTopPadding = 24.dp
+    val Body = FloodGateNeutral900
+    val Information = FloodGatePrimaryStrong
+    val Error = FloodGateDanger
+    val ErrorSurface = FloodGateDangerSoft
+    val Success = FloodGateChipGreenText
+    val SuccessSurface = FloodGateChipGreenFill
+    val Card = FloodGateNeutral0
+    val SecondaryBorder = FloodGateNeutral200
+    val ActivitySurface = FloodGateNeutral0
+    val PagePadding = FloodGateSpacing.S20
+    val SectionGap = FloodGateSpacing.S20
+    val SmallGap = FloodGateSpacing.S8
+    val CaptionGap = FloodGateSpacing.S4
+    val CardRadius = FloodGateRadius.Card
+    val Icon = FloodGateSize.Icon
+    val NavigationIcon = FloodGateSize.IconLarge
+    val TouchTarget = FloodGateSize.TouchTarget
+    val CardVerticalPadding = FloodGateSpacing.S16
+    val HeaderTopPadding = FloodGateSpacing.S24
 }

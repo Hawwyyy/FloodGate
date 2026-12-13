@@ -39,6 +39,6 @@ fun FloodGateBrandName(
 }
 
 object FloodGateBrandDimensions {
-    val Width = 254.dp
+    val Width = 256.dp
     val Height = 88.dp
 }

@@ -292,7 +292,7 @@ private object SignInDesign {
     val LinkToButtonSpacing = 24.dp
     val ButtonToDividerSpacing = 24.dp
     val DividerToGoogleSpacing = 24.dp
-    val AccountPromptBottomSpacing = 26.dp
+    val AccountPromptBottomSpacing = 24.dp
     val NoticeBottomSpacing = 72.dp
     val ScrollBottomPadding = 120.dp
     val BodyLineHeight = 20.dp

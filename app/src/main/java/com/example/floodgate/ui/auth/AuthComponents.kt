@@ -43,6 +43,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.floodgate.fleet.view.pressScale
+import com.example.floodgate.fleet.view.rememberReducedMotion
 import com.example.floodgate.R
 import com.example.floodgate.ui.theme.FloodGateAction
 import com.example.floodgate.ui.theme.FloodGateBorderAction
@@ -71,7 +73,7 @@ internal fun AuthTextField(
     onTrailingIconClick: (() -> Unit)? = null,
     defaultBorderColor: Color = FloodGateBorderAction
 ) {
-    val shape = MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.small // inputs: 8dp
     var focused by remember { mutableStateOf(false) }
     val borderColor = if (errorMessage != null) {
         MaterialTheme.colorScheme.error
@@ -179,6 +181,7 @@ internal fun AuthButton(
 ) {
     val shape = MaterialTheme.shapes.medium
     val interactionEnabled = enabled && !loading
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val buttonDecoration = if (filled) {
         Modifier.background(FloodGateAction)
     } else {
@@ -191,10 +194,13 @@ internal fun AuthButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = AuthControlDimensions.ButtonHeight)
+            .pressScale(source, rememberReducedMotion())
             .clip(shape)
             .then(buttonDecoration)
             .alpha(if (interactionEnabled) 1f else AuthControlDimensions.DisabledAlpha)
             .clickable(
+                interactionSource = source,
+                indication = androidx.compose.material.ripple.rememberRipple(),
                 enabled = interactionEnabled,
                 role = Role.Button,
                 onClick = onClick
@@ -211,7 +217,7 @@ internal fun AuthButton(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = FloodGateSpacing.Sm, vertical = 12.dp),
+                    .padding(horizontal = FloodGateSpacing.S16, vertical = FloodGateSpacing.S12),
                 horizontalArrangement = Arrangement.spacedBy(FloodGateSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -317,14 +323,14 @@ private fun AuthPromptAction(@StringRes action: Int, enabled: Boolean, onClick: 
 }
 
 internal object AuthControlDimensions {
-    val FieldHeight = 54.dp
-    val ButtonHeight = 52.dp
+    val FieldHeight = 56.dp
+    val ButtonHeight = 48.dp
     val DividerHeight = 16.dp
     val IconSize = 20.dp
     val TouchTargetSize = 48.dp
-    val TrailingTouchEndPadding = 2.dp
-    val DividerLabelPadding = 9.dp
+    val TrailingTouchEndPadding = 4.dp
+    val DividerLabelPadding = 8.dp
     val BorderWidth = 1.dp
-    val ProgressStrokeWidth = 2.dp
+    val ProgressStrokeWidth = 2.dp // stroke, not spacing
     const val DisabledAlpha = 0.65f
 }

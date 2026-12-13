@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import com.example.floodgate.ui.theme.*
+import androidx.compose.material.icons.filled.Warning
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.floodgate.ledcontrol.model.*
@@ -38,27 +40,31 @@ fun GateDevicesScreen(onAuthLost: () -> Unit, modifier: Modifier = Modifier,
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
         onDispose { lifecycle.removeObserver(observer); repository.stop() }
     }
-    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(FloodGateSpacing.S20),
+        verticalArrangement = Arrangement.spacedBy(FloodGateSpacing.S16)) {
         item {
-            Text("Devices", style = MaterialTheme.typography.headlineLarge)
-            Text("Your gates and their live connection status", style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = { adding = true }) { Text("Add gate") }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (error) {
-                Text("Unable to load additional gates. Check your connection and database permissions.",
-                    color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { retry++ }) { Text("Retry") }
-            }
+          Column(verticalArrangement = Arrangement.spacedBy(FloodGateSpacing.S8)) {
+            Text("Devices", style = MaterialTheme.typography.headlineLarge, color = FloodGateNeutral900)
+            Text("Your gates and their live connection status", style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
+            OutlinedButton(onClick = { adding = true }, shape = RoundedCornerShape(FloodGateRadius.Card),
+                border = androidx.compose.foundation.BorderStroke(FloodGateSize.Hairline, FloodGateNeutral450),
+                modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+                Text("Add gate", color = FloodGatePrimaryStrong, style = MaterialTheme.typography.labelLarge) }
+            if (loading) com.example.floodgate.fleet.view.SkeletonCard(lines = 2)
+            if (error) com.example.floodgate.fleet.view.StateMessage(androidx.compose.material.icons.Icons.Filled.Warning,
+                "Can't load additional gates", "Check your connection and database permissions.", "Retry", { retry++ }, danger = true)
+          }
         }
         if (deviceDetails != null) item(key = "floodgate_details") {
             var expanded by rememberSaveable { mutableStateOf(false) }
-            Surface(color = Color.White, shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("FloodGate 01", style = MaterialTheme.typography.titleLarge)
-                    Text("Flood barrier · Main Entrance", style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "Hide details" else "View FloodGate 01 details")
+            Surface(color = FloodGateNeutral0, shape = RoundedCornerShape(FloodGateRadius.Card),
+                border = androidx.compose.foundation.BorderStroke(FloodGateSize.Hairline, FloodGateNeutral200)) {
+                Column(Modifier.fillMaxWidth().padding(FloodGateSpacing.S16)) {
+                    Text("FloodGate 01", style = MaterialTheme.typography.titleLarge, color = FloodGateNeutral900)
+                    Text("Flood barrier · Main Entrance", style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+                        Text(if (expanded) "Hide details" else "View FloodGate 01 details", color = FloodGatePrimaryStrong,
+                            style = MaterialTheme.typography.labelLarge)
                     }
                     if (expanded) deviceDetails()
                 }
@@ -72,9 +78,10 @@ fun GateDevicesScreen(onAuthLost: () -> Unit, modifier: Modifier = Modifier,
         var busy by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf<String?>(null) }
         AlertDialog(onDismissRequest = { if (!busy) adding = false },
-            title = { Text("Add gate") },
+            shape = RoundedCornerShape(FloodGateRadius.Sheet), containerColor = FloodGateNeutral0,
+            title = { Text("Add gate", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(FloodGateSpacing.S12)) {
                     Text("Give each ESP32 a unique ID and configure its firmware to use the matching path.")
                     OutlinedTextField(id, { id = it; message = null }, label = { Text("Device ID (e.g. gate2)") }, singleLine = true, enabled = !busy)
                     OutlinedTextField(name, { name = it; message = null }, label = { Text("Name (e.g. Back gate)") }, singleLine = true, enabled = !busy)

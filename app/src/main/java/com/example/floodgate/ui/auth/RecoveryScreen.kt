@@ -200,10 +200,10 @@ private object RecoveryDesign {
     val SectionGap = 24.dp
     val CaptionGap = 8.dp
     val BackTop = 24.dp
-    val EmailTop = 82.dp
+    val EmailTop = 80.dp
     val CenterClearance = 88.dp
-    val CircleSize = 62.dp
-    val IconSize = 30.dp
+    val CircleSize = 64.dp
+    val IconSize = 32.dp
     val EmailCircle = com.example.floodgate.ui.theme.FloodGateAction.copy(alpha = 0.08f)
 }
 

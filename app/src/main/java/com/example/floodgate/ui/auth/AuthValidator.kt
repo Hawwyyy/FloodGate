@@ -10,7 +10,9 @@ data class SignUpCredentials(
     val lastName: String,
     val email: String,
     val password: String,
-    val confirmPassword: String
+    val confirmPassword: String,
+    /** Dashboard role requested at sign-up: "viewer" or "operator" (the server rejects anything else). */
+    val role: String = "viewer"
 )
 
 data class SignInCredentials(

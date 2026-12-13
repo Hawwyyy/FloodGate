@@ -18,13 +18,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.floodgate.ledcontrol.model.*
 import com.example.floodgate.ledcontrol.presenter.*
-import com.example.floodgate.ui.theme.FloodGateAction
-import com.example.floodgate.ui.theme.FloodGateSurfacePrimary
-import com.example.floodgate.ui.theme.FloodGateNeutral100
-import com.example.floodgate.ui.theme.FloodGateNeutralDefault
 import com.example.floodgate.ui.dashboard.DashboardTokens
 import java.text.DateFormat
 import java.util.Date
+import com.example.floodgate.ui.theme.*
+import androidx.compose.material.icons.filled.Warning
+import com.example.floodgate.fleet.view.pressScale
+import com.example.floodgate.fleet.view.rememberReducedMotion
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.Alignment
 
 private class MainThreadLedScheduler : LedScheduler {
     private val handler = Handler(Looper.getMainLooper())
@@ -65,37 +68,45 @@ fun ExternalLedCard(onAuthLost: () -> Unit, gate: GateDevice = GateDevice.Existi
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) presenter.start()
         onDispose { lifecycle.removeObserver(observer); presenter.stop() }
     }
-    Column(Modifier.fillMaxWidth().background(DashboardTokens.Card,
-        RoundedCornerShape(DashboardTokens.CardRadius)).padding(DashboardTokens.PagePadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(gate.name, style = MaterialTheme.typography.headlineSmall)
-        Text("External LED · ${gate.id}", style = MaterialTheme.typography.bodySmall)
+    Column(Modifier.fillMaxWidth().background(DashboardTokens.Card, RoundedCornerShape(DashboardTokens.CardRadius))
+        .border(FloodGateSize.Hairline, FloodGateNeutral200, RoundedCornerShape(DashboardTokens.CardRadius))
+        .padding(FloodGateSpacing.S16),
+        verticalArrangement = Arrangement.spacedBy(FloodGateSpacing.S12)) {
+        Text(gate.name, style = MaterialTheme.typography.headlineSmall, color = FloodGateNeutral900)
+        Text("External LED · ${gate.id}", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
         Text("ESP32 · ${state.device.name}", style = MaterialTheme.typography.bodySmall,
-            color = com.example.floodgate.ui.theme.FloodGateNeutralDefault,
-            modifier = Modifier.background(com.example.floodgate.ui.theme.FloodGateNeutral100,
-                RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp))
-        if (collapsible) TextButton(onClick = { expanded = !expanded }) {
-            Text(if (expanded) "Hide details" else "View ${gate.name} details")
+            color = FloodGateNeutral600,
+            modifier = Modifier.background(FloodGateNeutral100Ramp,
+                RoundedCornerShape(FloodGateRadius.Chip)).padding(horizontal = FloodGateSpacing.S8, vertical = FloodGateSpacing.S4))
+        if (collapsible) TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+            Text(if (expanded) "Hide details" else "View ${gate.name} details", color = FloodGatePrimaryStrong,
+                style = MaterialTheme.typography.labelLarge)
         }
         if (!collapsible || expanded) {
-        Divider()
-        Text("LED status", style = com.example.floodgate.ui.theme.FloodGateSectionHeading)
+        Divider(color = FloodGateNeutral200)
+        Text("LED status", style = FloodGateSectionHeading)
         LedStatusRow("Requested setting", state.data.command ?: "UNKNOWN")
         val actual = when (state.data.actualState) { true -> "ON"; false -> "OFF"; null -> "UNKNOWN" }
         LedStatusRow(if (state.device == DeviceStatus.ONLINE) "Device-reported LED" else "Last known LED", actual)
         Text("Last update: " + (state.data.lastUpdate?.let {
             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date(it))
-        } ?: "Unavailable"), style = MaterialTheme.typography.bodySmall)
+        } ?: "Unavailable"), style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
         if (state.loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text("Loading LED status…")
+            Text("Loading LED status…", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
+            com.example.floodgate.fleet.view.Skeleton(Modifier.fillMaxWidth().height(FloodGateSpacing.S48))
         }
         state.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
-            if (!state.sending) TextButton(onClick = { presenter.stop(); presenter.start() }) { Text("Retry") }
+            Row(horizontalArrangement = Arrangement.spacedBy(FloodGateSpacing.S8), verticalAlignment = Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Filled.Warning, null, Modifier.size(FloodGateSize.Icon), tint = FloodGateNeutral600)
+                Text(it, style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral900)
+            }
+            if (!state.sending) OutlinedButton(onClick = { presenter.stop(); presenter.start() },
+                shape = RoundedCornerShape(FloodGateRadius.Card), border = BorderStroke(FloodGateSize.Hairline, FloodGateNeutral450),
+                modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+                Text("Retry", color = FloodGatePrimaryStrong, style = MaterialTheme.typography.labelLarge) }
         }
-        Divider()
-        Text("LED controls", style = com.example.floodgate.ui.theme.FloodGateSectionHeading)
+        Divider(color = FloodGateNeutral200)
+        Text("LED controls", style = FloodGateSectionHeading)
         // Full-width buttons remain readable on small phones and with larger text.
         // Only fresh telemetry confirms the state. Allow reversing an unconfirmed request.
         val confirmedOn = state.device == DeviceStatus.ONLINE && state.data.actualState == true && state.data.command != "OFF"
@@ -107,10 +118,10 @@ fun ExternalLedCard(onAuthLost: () -> Unit, gate: GateDevice = GateDevice.Existi
             !state.loading && !state.sending && !confirmedOff,
             state.sending && state.sendingCommand == "OFF", presenter::onTurnOffClicked)
         if (state.sending) {
-            Text("Sending ${state.sendingCommand.orEmpty()} command…", style = MaterialTheme.typography.bodySmall)
+            Text("Sending ${state.sendingCommand.orEmpty()} command…", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
         } else if ((state.data.command == "ON" && state.data.actualState != true) ||
             (state.data.command == "OFF" && state.data.actualState != false)) {
-            Text("Waiting for ESP32 confirmation", style = MaterialTheme.typography.bodySmall)
+            Text("Waiting for ESP32 confirmation", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
         }
         }
     }
@@ -120,32 +131,35 @@ fun ExternalLedCard(onAuthLost: () -> Unit, gate: GateDevice = GateDevice.Existi
 private fun LedCommandButton(label: String, filled: Boolean, enabled: Boolean, loading: Boolean, onClick: () -> Unit) {
     val active = enabled || loading
     val container by animateColorAsState(
-        if (!active) FloodGateNeutral100 else if (filled) FloodGateAction else FloodGateAction.copy(alpha = 0.08f),
+        if (!active) FloodGateNeutral200 else if (filled) FloodGatePrimaryStrong else FloodGatePrimarySoft,
         animationSpec = tween(180), label = "LED button background")
-    val foreground = if (!active) FloodGateNeutralDefault else if (filled) FloodGateSurfacePrimary else FloodGateAction
+    val foreground = if (!active) FloodGateNeutral600 else if (filled) FloodGateNeutral0 else FloodGatePrimaryStrong
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        shape = MaterialTheme.shapes.medium,
+        interactionSource = source,
+        modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.ButtonHeight)
+            .pressScale(source, rememberReducedMotion()),
+        shape = RoundedCornerShape(FloodGateRadius.Card),
         colors = ButtonDefaults.buttonColors(
             containerColor = container, contentColor = foreground,
             disabledContainerColor = container, disabledContentColor = foreground
         ),
         elevation = null,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        contentPadding = PaddingValues(horizontal = FloodGateSpacing.S16, vertical = FloodGateSpacing.S12)
     ) {
-        if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = foreground, strokeWidth = 2.dp)
-        else Text(label, style = MaterialTheme.typography.bodyMedium)
+        if (loading) CircularProgressIndicator(Modifier.size(FloodGateSize.Icon), color = foreground, strokeWidth = FloodGateSpacing.S4 / 2)
+        else Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
 private fun LedStatusRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(FloodGateSpacing.S16)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-            color = com.example.floodgate.ui.theme.FloodGateNeutralDefault)
+            color = FloodGateNeutral600)
         Text(value, style = MaterialTheme.typography.bodyMedium,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = FloodGateNeutral900)
     }
 }

@@ -91,15 +91,15 @@ private fun AlertPreviewCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = (12f * scale).sp, lineHeight = (14f * scale).sp))
             }
-            Text(stringResource(R.string.onboarding_now), color = FloodGateNeutral400,
+            Text(stringResource(R.string.onboarding_now), color = FloodGateNeutral600,
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = (12f * scale).sp, lineHeight = (14f * scale).sp))
         }
     }
 }
 
-private val OnboardingLightBlue = Color(0xFF90D5FF)
-private val OnboardingBody = Color(0xFF111215)
+private val OnboardingLightBlue = FloodGatePrimaryBorder
+private val OnboardingBody = FloodGateNeutral900
 
 @Preview(name = "Regular phone", widthDp = 412, heightDp = 917, showBackground = true)
 @Preview(name = "Small phone", widthDp = 320, heightDp = 640, showBackground = true)

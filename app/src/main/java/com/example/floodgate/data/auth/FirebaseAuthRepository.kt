@@ -29,6 +29,8 @@ enum class AuthServiceError(@StringRes val messageRes: Int) {
     DATABASE_NOT_CONFIGURED(R.string.error_database_not_configured),
     PROFILE_SAVE_FAILED(R.string.error_profile_save_failed),
     REGISTRATION_FAILED(R.string.error_registration_failed),
+    SIGNUP_CLOSED(R.string.error_signup_closed),
+    ROLE_SAVE_FAILED(R.string.error_role_save_failed),
     SIGN_IN_FAILED(R.string.error_sign_in_failed)
 }
 
@@ -125,44 +127,36 @@ class FirebaseAuthRepository(
             return
         }
 
-        // Passwords and confirmation values are deliberately excluded.
-        val profile = mapOf(
-            "firstName" to credentials.firstName,
-            "lastName" to credentials.lastName,
-            "email" to (user.email ?: credentials.email),
-            "createdAt" to ServerValue.TIMESTAMP
-        )
-
-        val profileWrite = try {
-            database.reference
-                .child("users")
-                .child(user.uid)
-                .setValue(profile)
-        } catch (_: RuntimeException) {
-            rollbackCreatedUser(
-                user = user,
-                error = AuthServiceError.DATABASE_NOT_CONFIGURED,
-                onResult = onResult
-            )
-            return
-        }
-
-        profileWrite
-            .addOnCompleteListener { task ->
-                if (task.isSuccessful) {
+        // Self sign-up is allowed only while signupOpen is true, and only for viewer/operator.
+        // The server enforces both; checking first gives a clear message instead of a denied write.
+        val root = database.reference
+        root.child("signupOpen").get().addOnCompleteListener { open ->
+            if (!open.isSuccessful || open.result?.value != true) {
+                rollbackCreatedUser(user, if (open.isSuccessful) AuthServiceError.SIGNUP_CLOSED else AuthServiceError.NETWORK, onResult)
+                return@addOnCompleteListener
+            }
+            val role = credentials.role.takeIf { it == "viewer" || it == "operator" } ?: "viewer"
+            root.child("userRoles").child(user.uid).setValue(mapOf("role" to role)).addOnCompleteListener { roleWrite ->
+                if (!roleWrite.isSuccessful) {
+                    rollbackCreatedUser(user, AuthServiceError.ROLE_SAVE_FAILED, onResult)
+                    return@addOnCompleteListener
+                }
+                // The name profile is optional; passwords and confirmation values are never stored.
+                val profile = mapOf(
+                    "firstName" to credentials.firstName,
+                    "lastName" to credentials.lastName,
+                    "email" to (user.email ?: credentials.email),
+                    "createdAt" to ServerValue.TIMESTAMP
+                )
+                root.child("users").child(user.uid).setValue(profile).addOnCompleteListener {
                     val uid = user.uid
                     // Account creation signs the user in automatically. The product flow
                     // requires an explicit sign-in after registration.
                     auth.signOut()
                     finishRegistration(RegistrationResult.Success(uid), onResult)
-                } else {
-                    rollbackCreatedUser(
-                        user = user,
-                        error = AuthServiceError.PROFILE_SAVE_FAILED,
-                        onResult = onResult
-                    )
                 }
             }
+        }
     }
 
     private fun rollbackCreatedUser(
