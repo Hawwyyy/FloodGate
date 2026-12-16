@@ -90,9 +90,6 @@ fun FloodGateAuthApp(
                     destinationName = AuthDestination.RECOVERY.name
                 }
             },
-            onGoogleSignInClick = {
-                signInError = AuthServiceError.SIGN_IN_FAILED
-            },
             onSignUpClick = {
                 if (!isLoading) {
                     signInError = null
@@ -119,17 +116,15 @@ fun FloodGateAuthApp(
                     repository.register(credentials) { result ->
                         isLoading = false
                         when (result) {
+                            // The account is a Home Owner and stays signed in: straight into the app.
                             is RegistrationResult.Success -> {
-                                registrationSucceeded = true
-                                destinationName = AuthDestination.SIGN_IN.name
+                                signUpError = null
+                                destinationName = AuthDestination.SUCCESS.name
                             }
                             is RegistrationResult.Failure -> signUpError = result.error
                         }
                     }
                 }
-            },
-            onGoogleSignUpClick = {
-                signUpError = AuthServiceError.REGISTRATION_FAILED
             },
             onSignInClick = {
                 if (!isLoading) {

@@ -11,8 +11,6 @@
     <string name="hide_password">Hide password</string>
     <string name="forgot_password">Forgot Password?</string>
     <string name="sign_in">Sign In</string>
-    <string name="or">or</string>
-    <string name="continue_with_google">Continue with Google</string>
     <string name="no_account">Don’t have an account?</string>
     <string name="sign_up">Sign up</string>
     <string name="create_account">Create your account</string>
@@ -104,10 +102,5 @@
     <string name="reset_error_email">Please enter a valid registered email address.</string>
     <string name="reset_error_rate_limit">Too many requests. Please try again later.</string>
     <string name="reset_error_generic">Something went wrong. Please try again.</string>
-    <string name="sign_up_role_label">Dashboard role</string>
-    <string name="sign_up_role_viewer">Viewer</string>
-    <string name="sign_up_role_operator">Operator</string>
-    <string name="sign_up_role_hint">Viewers can monitor. Operators can also open, close and re-arm gates.</string>
-    <string name="error_signup_closed">Sign-up is closed. Ask an administrator to create your account.</string>
-    <string name="error_role_save_failed">Your account was created, but the role could not be saved, so it was removed. Please try again.</string>
+    <string name="error_role_save_failed">Your account could not be set up, so it was removed. Please try again.</string>
 </resources>

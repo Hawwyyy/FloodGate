@@ -102,8 +102,8 @@ private fun AlertPreviewCard(
     }
 }
 
-private val OnboardingLightBlue = FloodGatePrimaryBorder
-private val OnboardingBody = FloodGateNeutral900
+private val OnboardingLightBlue = FloodGateLightPalette.primaryBorder
+private val OnboardingBody = FloodGateLightPalette.neutral900
 
 @Preview(name = "Regular phone", widthDp = 412, heightDp = 917, showBackground = true)
 @Preview(name = "Small phone", widthDp = 320, heightDp = 640, showBackground = true)

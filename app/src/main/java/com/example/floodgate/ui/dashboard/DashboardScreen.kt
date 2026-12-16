@@ -52,25 +52,51 @@ import com.example.floodgate.fleet.model.FirebaseFleetRepository
 import com.example.floodgate.fleet.model.FleetRepository
 import com.example.floodgate.fleet.view.FleetDashboard
 import com.example.floodgate.fleet.view.FleetTab
+import com.example.floodgate.fleet.view.rememberActivityViewModel
+import com.example.floodgate.activity.ActivityRepository
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.example.floodgate.ui.theme.FloodGateTheme
 
 /** The signed-in app: the live floodgate console over the backend contract. */
 @Composable
 fun DashboardScreen(email: String, onSignOutClick: () -> Unit,
-                    fleetRepository: FleetRepository? = null) {
-    // Android's legacy font padding adds space absent from Figma line boxes.
-    val typography = MaterialTheme.typography
-    val noFontPadding = PlatformTextStyle(includeFontPadding = false)
-    MaterialTheme(typography = typography.copy(
-        headlineSmall = typography.headlineSmall.copy(platformStyle = noFontPadding),
-        bodyLarge = typography.bodyLarge.copy(platformStyle = noFontPadding),
-        bodyMedium = typography.bodyMedium.copy(platformStyle = noFontPadding),
-        bodySmall = typography.bodySmall.copy(platformStyle = noFontPadding)
-    )) { DashboardContent(onSignOutClick, fleetRepository) }
+                    fleetRepository: FleetRepository? = null, activityRepository: ActivityRepository? = null,
+                    askForNotifications: Boolean = true, darkTheme: Boolean = isSystemInDarkTheme()) {
+    // The signed-in console follows the system's dark setting; the status and navigation bar icons follow it too.
+    val view = LocalView.current
+    DisposableEffect(darkTheme) {
+        val window = (view.context as? android.app.Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = !darkTheme
+        bars?.isAppearanceLightNavigationBars = !darkTheme
+        onDispose { bars?.isAppearanceLightStatusBars = true; bars?.isAppearanceLightNavigationBars = true }
+    }
+    FloodGateTheme(darkTheme = darkTheme) {
+        // Android's legacy font padding adds space absent from Figma line boxes.
+        val typography = MaterialTheme.typography
+        val noFontPadding = PlatformTextStyle(includeFontPadding = false)
+        MaterialTheme(typography = typography.copy(
+            headlineSmall = typography.headlineSmall.copy(platformStyle = noFontPadding),
+            bodyLarge = typography.bodyLarge.copy(platformStyle = noFontPadding),
+            bodyMedium = typography.bodyMedium.copy(platformStyle = noFontPadding),
+            bodySmall = typography.bodySmall.copy(platformStyle = noFontPadding)
+        )) { DashboardContent(onSignOutClick, fleetRepository, activityRepository, askForNotifications) }
+    }
 }
 
 @Composable
-private fun DashboardContent(onSignOutClick: () -> Unit, fleetRepository: FleetRepository?) {
+private fun DashboardContent(onSignOutClick: () -> Unit, fleetRepository: FleetRepository?,
+                             activityRepository: ActivityRepository?, askForNotifications: Boolean) {
     val repository = fleetRepository ?: remember { FirebaseFleetRepository() }
+    val activity = rememberActivityViewModel(activityRepository)
+    val unread by activity.unread.collectAsState()
     var tabName by rememberSaveable { mutableStateOf(FleetTab.HOME.name) }
     val tab = FleetTab.valueOf(tabName)
     ResizeForKeyboard()
@@ -81,8 +107,8 @@ private fun DashboardContent(onSignOutClick: () -> Unit, fleetRepository: FleetR
     val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     Column(Modifier.fillMaxSize().background(FloodGateDashboardBackground)
         .statusBarsPadding().navigationBarsPadding().imePadding().testTag("dashboard")) {
-        FleetDashboard(tab, { tabName = it.name }, repository, onSignOutClick, Modifier.weight(1f))
-        if (!typing) DashboardNavigation(tab) { tabName = it.name }
+        FleetDashboard(tab, { tabName = it.name }, repository, onSignOutClick, Modifier.weight(1f), activity, askForNotifications)
+        if (!typing) DashboardNavigation(tab, unread) { tabName = it.name }
     }
 }
 
@@ -204,7 +230,7 @@ internal fun SystemStatusCard(modifier: Modifier) {
 }
 
 @Composable
-private fun DashboardNavigation(selected: FleetTab, onSelect: (FleetTab) -> Unit) {
+private fun DashboardNavigation(selected: FleetTab, unread: Int, onSelect: (FleetTab) -> Unit) {
     val scrollTabs = LocalDensity.current.fontScale > 1.15f
     Column {
         Spacer(Modifier.fillMaxWidth().height(FloodGateSize.Hairline).background(DashboardTokens.SecondaryBorder))
@@ -218,26 +244,35 @@ private fun DashboardNavigation(selected: FleetTab, onSelect: (FleetTab) -> Unit
             NavigationItem(AppIcons.Home, R.string.dashboard_home, itemModifier, selected == FleetTab.HOME) { onSelect(FleetTab.HOME) }
             NavigationItem(AppIcons.Floodgates, R.string.dashboard_devices, itemModifier, selected == FleetTab.DEVICES) { onSelect(FleetTab.DEVICES) }
             NavigationItem(AppIcons.Alerts, R.string.dashboard_activity,
-                itemModifier, selected == FleetTab.ALERTS) { onSelect(FleetTab.ALERTS) }
+                itemModifier, selected == FleetTab.ALERTS, badge = unread) { onSelect(FleetTab.ALERTS) }
             NavigationItem(AppIcons.Settings, R.string.dashboard_settings, itemModifier, selected == FleetTab.SETTINGS) { onSelect(FleetTab.SETTINGS) }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NavigationItem(@DrawableRes icon: Int, @StringRes label: Int, modifier: Modifier,
-                           isSelected: Boolean = false, onClick: () -> Unit) {
+                           isSelected: Boolean = false, badge: Int = 0, onClick: () -> Unit) {
+    val name = stringResource(label)
     // Selection: a tonal pill behind the icon plus primary colour and medium weight, never colour alone.
     val pill by androidx.compose.animation.animateColorAsState(if (isSelected) FloodGatePrimarySoft else FloodGateNeutral0,
         androidx.compose.animation.core.tween(com.example.floodgate.fleet.view.Motion.COLOR_MS), label = "navPill")
     Column(modifier.heightIn(min = DashboardTokens.TouchTarget)
-        .semantics { selected = isSelected }.clickable(role = Role.Tab, onClick = onClick)
+        .semantics { selected = isSelected; if (badge > 0) contentDescription = "$name, $badge unread" }
+        .clickable(role = Role.Tab, onClick = onClick)
         .padding(vertical = FloodGateSpacing.S4),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.background(pill, RoundedCornerShape(FloodGateRadius.Sheet))
             .padding(horizontal = FloodGateSpacing.S16, vertical = FloodGateSpacing.S4)) {
-            WithContentColor(if (isSelected) FloodGatePrimaryStrong else FloodGateNeutral600) {
-                AppIcon(icon, null, DashboardTokens.NavigationIcon)
+            // Unread count on the icon: primary blue, since red is reserved for floods.
+            BadgedBox(badge = {
+                if (badge > 0) Badge(containerColor = FloodGatePrimaryStrong, contentColor = FloodGateNeutral0,
+                    modifier = Modifier.testTag("nav_badge")) { Text(if (badge > 99) "99+" else "$badge") }
+            }) {
+                WithContentColor(if (isSelected) FloodGatePrimaryStrong else FloodGateNeutral600) {
+                    AppIcon(icon, null, DashboardTokens.NavigationIcon)
+                }
             }
         }
         Spacer(Modifier.height(FloodGateSpacing.S4))

@@ -1,12 +1,35 @@
 package com.example.floodgate.fleet.model
 
 /**
- * Typed view of the live backend contract (devices/{id}/…, alerts, events, userRoles).
+ * Typed view of the live backend contract (devices/{id}/…, alerts, events, userRoles, deviceOwners).
  * Field names match the database exactly. Anything a writer may omit is nullable, and the UI shows
  * it as Unknown instead of guessing. The app writes only commands/pending, config, visionConfig,
- * deviceIndex and userRoles; every other node belongs to the device, decision or vision identities.
+ * deviceIndex, deviceOwners, deviceBindings and deviceRequests (approval) and userRoles; every other node
+ * belongs to the device, decision or vision identities.
  */
-enum class Role { admin, operator, viewer }
+/** Two people only: the Home Owner ("admin") has full authority; a User ("viewer") reads. Legacy "operator" parses as viewer. */
+enum class Role(val label: String) { admin("Home Owner"), viewer("User") }
+
+/** deviceRequests/{deviceId}: a device's first-boot request to be approved by the Home Owner. */
+data class DeviceRequest(val deviceId: String, val uid: String, val email: String, val requestedAt: Long)
+
+/** Outcome of "Add device to account". */
+sealed interface LinkResult {
+    object Linked : LinkResult
+    object InvalidId : LinkResult
+    object NotFound : LinkResult
+    object Taken : LinkResult
+    data class Failed(val error: FleetError) : LinkResult
+}
+
+/** Outcome of adding a User account. */
+sealed interface AddUserResult {
+    data class Added(val uid: String) : AddUserResult
+    object EmailInUse : AddUserResult
+    object WeakPassword : AddUserResult
+    object InvalidEmail : AddUserResult
+    data class Failed(val error: FleetError) : AddUserResult
+}
 
 enum class Action { OPEN, CLOSE, AUTO }
 
@@ -160,8 +183,16 @@ data class FleetData(
     val session: Session? = null,
     /** .info/connected */
     val connected: Boolean = true,
+    /** True once deviceIndex and deviceOwners have both loaded. */
     val devicesLoaded: Boolean = false,
+    /** Only the floodgates this account owns (deviceOwners[id] == uid), for every role. */
     val devices: List<DeviceSnapshot> = emptyList(),
+    /** All of deviceIndex, owned or not: used to check an id before linking it. */
+    val index: List<DeviceInfo> = emptyList(),
+    val owners: Map<String, String> = emptyMap(),
+    /** deviceRequests, observed only for the Home Owner. */
+    val requests: List<DeviceRequest> = emptyList(),
+    val requestsLoaded: Boolean = false,
     val alerts: List<Alert> = emptyList(),
     val alertsLoaded: Boolean = false,
     val alertsError: FleetError? = null,
@@ -190,9 +221,20 @@ interface FleetRepository {
     fun saveConfig(deviceId: String, config: Config, complete: (FleetError?) -> Unit)
     fun saveVisionConfig(deviceId: String, config: VisionConfig, complete: (FleetError?) -> Unit)
     fun addDevice(info: DeviceInfo, complete: (FleetError?) -> Unit)
-    fun setRole(uid: String, role: Role, complete: (FleetError?) -> Unit)
+    /** deviceOwners/{id} = my uid, after checking the id exists in deviceIndex and is not someone else's. */
+    fun linkDevice(deviceId: String, complete: (LinkResult) -> Unit)
+    /** Removes deviceOwners/{id}. */
+    fun unlinkDevice(deviceId: String, complete: (FleetError?) -> Unit)
+    /** deviceBindings/{id} = request.uid, deviceIndex/{id} = info, and the request deleted, in one update. Adds no owner. */
+    fun approveRequest(request: DeviceRequest, info: DeviceInfo, complete: (FleetError?) -> Unit)
+    /** Creates a User's Auth account without signing the Home Owner out, then grants userRoles/{uid} = viewer. */
+    fun addUser(email: String, password: String, complete: (AddUserResult) -> Unit)
+    /** userRoles/{uid} = viewer for an existing Auth account. The rules allow nothing else for another account. */
+    fun linkUser(uid: String, complete: (FleetError?) -> Unit)
     fun revokeRole(uid: String, complete: (FleetError?) -> Unit)
     /** System.currentTimeMillis() plus .info/serverTimeOffset. */
     fun serverTime(): Long
     fun stop()
+    /** Pull to refresh: drop and re-open the connection so every listener re-syncs. Listeners stay attached. */
+    fun reconnect() {}
 }

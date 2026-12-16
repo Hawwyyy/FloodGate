@@ -245,35 +245,6 @@ internal fun AuthButton(
 }
 
 @Composable
-internal fun OrDivider(modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = AuthControlDimensions.DividerHeight),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(
-            modifier = Modifier
-                .weight(1f)
-                .height(AuthControlDimensions.BorderWidth)
-                .background(FloodGateDivider)
-        )
-        Text(
-            text = stringResource(R.string.or),
-            modifier = Modifier.padding(horizontal = AuthControlDimensions.DividerLabelPadding),
-            color = FloodGateNeutral400,
-            style = MaterialTheme.typography.bodySmall
-        )
-        Spacer(
-            modifier = Modifier
-                .weight(1f)
-                .height(AuthControlDimensions.BorderWidth)
-                .background(FloodGateDivider)
-        )
-    }
-}
-
-@Composable
 internal fun AuthAccountPrompt(
     @StringRes prompt: Int,
     @StringRes action: Int,
@@ -328,11 +299,9 @@ private fun AuthPromptAction(@StringRes action: Int, enabled: Boolean, onClick: 
 internal object AuthControlDimensions {
     val FieldHeight = 56.dp
     val ButtonHeight = 48.dp
-    val DividerHeight = 16.dp
     val IconSize = 20.dp
     val TouchTargetSize = 48.dp
     val TrailingTouchEndPadding = 4.dp
-    val DividerLabelPadding = 8.dp
     val BorderWidth = 1.dp
     val ProgressStrokeWidth = 2.dp // stroke, not spacing
     const val DisabledAlpha = 0.65f

@@ -14,7 +14,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ServerValue
+import com.google.firebase.auth.UserProfileChangeRequest
 
 data class AuthenticatedUser(
     val uid: String,
@@ -29,7 +29,6 @@ enum class AuthServiceError(@StringRes val messageRes: Int) {
     DATABASE_NOT_CONFIGURED(R.string.error_database_not_configured),
     PROFILE_SAVE_FAILED(R.string.error_profile_save_failed),
     REGISTRATION_FAILED(R.string.error_registration_failed),
-    SIGNUP_CLOSED(R.string.error_signup_closed),
     ROLE_SAVE_FAILED(R.string.error_role_save_failed),
     SIGN_IN_FAILED(R.string.error_sign_in_failed)
 }
@@ -127,35 +126,21 @@ class FirebaseAuthRepository(
             return
         }
 
-        // Self sign-up is allowed only while signupOpen is true, and only for viewer/operator.
-        // The server enforces both; checking first gives a clear message instead of a denied write.
-        val root = database.reference
-        root.child("signupOpen").get().addOnCompleteListener { open ->
-            if (!open.isSuccessful || open.result?.value != true) {
-                rollbackCreatedUser(user, if (open.isSuccessful) AuthServiceError.SIGNUP_CLOSED else AuthServiceError.NETWORK, onResult)
+        // Every new account is a Home Owner: write userRoles/{uid} = admin straight away. The rules allow this once,
+        // for the account itself, and never for @floodgate.local machine accounts. If it fails, the Auth account is
+        // removed again so no account is left signed in without a role.
+        database.reference.child("userRoles").child(user.uid).setValue(mapOf("role" to "admin")).addOnCompleteListener { roleWrite ->
+            if (!roleWrite.isSuccessful) {
+                rollbackCreatedUser(user, if (roleWrite.exception is FirebaseNetworkException ||
+                    roleWrite.exception?.message?.contains("network", true) == true) AuthServiceError.NETWORK
+                    else AuthServiceError.ROLE_SAVE_FAILED, onResult)
                 return@addOnCompleteListener
             }
-            val role = credentials.role.takeIf { it == "viewer" || it == "operator" } ?: "viewer"
-            root.child("userRoles").child(user.uid).setValue(mapOf("role" to role)).addOnCompleteListener { roleWrite ->
-                if (!roleWrite.isSuccessful) {
-                    rollbackCreatedUser(user, AuthServiceError.ROLE_SAVE_FAILED, onResult)
-                    return@addOnCompleteListener
-                }
-                // The name profile is optional; passwords and confirmation values are never stored.
-                val profile = mapOf(
-                    "firstName" to credentials.firstName,
-                    "lastName" to credentials.lastName,
-                    "email" to (user.email ?: credentials.email),
-                    "createdAt" to ServerValue.TIMESTAMP
-                )
-                root.child("users").child(user.uid).setValue(profile).addOnCompleteListener {
-                    val uid = user.uid
-                    // Account creation signs the user in automatically. The product flow
-                    // requires an explicit sign-in after registration.
-                    auth.signOut()
-                    finishRegistration(RegistrationResult.Success(uid), onResult)
-                }
-            }
+            // The name goes on the Auth profile (best effort); the database keeps no profile node.
+            user.updateProfile(UserProfileChangeRequest.Builder()
+                .setDisplayName("${credentials.firstName} ${credentials.lastName}".trim()).build())
+            // Stay signed in: sign-up goes straight into the app.
+            finishRegistration(RegistrationResult.Success(user.uid), onResult)
         }
     }
 

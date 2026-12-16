@@ -100,11 +100,11 @@ class ResponsiveScreensInstrumentedTest {
         }
 
         ui.onNodeWithText("Great to have you back!").assertFullyInsideSmallScreen()
-        ui.onNodeWithText("Continue with Google").performScrollTo().assertFullyInsideSmallScreen()
+        ui.onNodeWithText("Sign In").performScrollTo().assertFullyInsideSmallScreen()
         ui.onNodeWithText("Sign up").assertFullyInsideSmallScreen().performClick()
 
         ui.onNodeWithText("Create your account").assertFullyInsideSmallScreen()
-        ui.onNodeWithText("Continue with Google").performScrollTo().assertFullyInsideSmallScreen()
+        ui.onNodeWithText("Sign Up").performScrollTo().assertFullyInsideSmallScreen()
         ui.onNodeWithText("Already have an account?").performScrollTo().assertFullyInsideSmallScreen()
         ui.onNodeWithText("Sign in").performScrollTo().assertFullyInsideSmallScreen()
         capture("authentication-small-large-text")

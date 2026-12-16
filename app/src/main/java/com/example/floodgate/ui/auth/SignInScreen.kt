@@ -70,7 +70,6 @@ fun SignInScreen(
     onBackClick: () -> Unit = {},
     onSignInClick: (SignInCredentials) -> Unit = {},
     onForgotPasswordClick: () -> Unit = {},
-    onGoogleSignInClick: () -> Unit = {},
     onSignUpClick: () -> Unit = {}
 ) {
     var email by remember { mutableStateOf("") }
@@ -236,20 +235,6 @@ fun SignInScreen(
                         enabled = !isLoading,
                         loading = isLoading
                     )
-
-                    Spacer(modifier = Modifier.height(SignInDesign.ButtonToDividerSpacing))
-
-                    OrDivider()
-
-                    Spacer(modifier = Modifier.height(SignInDesign.DividerToGoogleSpacing))
-
-                    AuthButton(
-                        label = stringResource(R.string.continue_with_google),
-                        filled = false,
-                        leadingIcon = R.drawable.google_icon,
-                        onClick = onGoogleSignInClick,
-                        enabled = !isLoading
-                    )
                 }
 
                 AuthAccountPrompt(
@@ -293,8 +278,6 @@ private object SignInDesign {
     val HeadingToCaptionSpacing = 12.dp
     val CaptionToFieldsSpacing = 32.dp
     val LinkToButtonSpacing = 24.dp
-    val ButtonToDividerSpacing = 24.dp
-    val DividerToGoogleSpacing = 24.dp
     val AccountPromptBottomSpacing = 24.dp
     val NoticeBottomSpacing = 72.dp
     val ScrollBottomPadding = 120.dp

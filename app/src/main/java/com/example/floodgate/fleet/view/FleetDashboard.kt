@@ -30,6 +30,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.floodgate.activity.ActivityDeepLink
+import com.example.floodgate.activity.ActivityEvent
+import com.example.floodgate.activity.ActivityRepository
+import com.example.floodgate.activity.ActivityType
+import com.example.floodgate.activity.ActivityViewModel
 import com.example.floodgate.fleet.model.*
 import com.example.floodgate.fleet.presenter.*
 import com.example.floodgate.ui.theme.*
@@ -53,10 +60,19 @@ private class MainTimer : FleetTimer {
     override fun stop() { job?.let(handler::removeCallbacks); job = null }
 }
 
+/** The Activity feed's view model, over the app's real store unless a test supplies one. */
+@Composable
+fun rememberActivityViewModel(repository: ActivityRepository? = null): ActivityViewModel {
+    val context = LocalContext.current
+    val repo = repository ?: remember { ActivityRepository.get(context) }
+    return viewModel(key = "activity-${System.identityHashCode(repo)}", factory = ActivityViewModel.Factory(repo))
+}
+
 /** The signed-in console: four tabs, plus Water and Camera detail screens opened from Home. */
 @Composable
 fun FleetDashboard(tab: FleetTab, onTabChange: (FleetTab) -> Unit, repository: FleetRepository, onSignOut: () -> Unit,
-                   modifier: Modifier = Modifier) {
+                   modifier: Modifier = Modifier, activity: ActivityViewModel = rememberActivityViewModel(),
+                   askForNotifications: Boolean = true) {
     val stateValue = remember { mutableStateOf(FleetUiState()) }
     val state by stateValue
     val presenter = remember(repository) {
@@ -78,19 +94,25 @@ fun FleetDashboard(tab: FleetTab, onTabChange: (FleetTab) -> Unit, repository: F
     val view = LocalView.current
     LaunchedEffect(state.incidentSignal) { if (state.incidentSignal > 0) Haptics.incident(view) }
 
+    // Mirror the live data into the Activity feed: on every change, and every few seconds so a heartbeat that
+    // stops arriving still turns into "Floodgate offline".
+    LaunchedEffect(state.data, state.now / 5_000) { activity.ingest(state.data, state.now) }
+    LaunchedEffect(state.role) { if (state.role != null) activity.repository.signedIn() }
+    val signOut = { activity.repository.signOut(); onSignOut() }
+
     val session = state.session
-    // No role → no console. Shown until an administrator grants one.
+    // No role → no console. Sign-up always grants one, so this is an account the Home Owner hasn't added.
     if (session != null && session.roleLoaded && session.role == null) {
         Column(modifier.fillMaxSize().padding(FloodGateSpacing.S20), verticalArrangement = Arrangement.Center) {
-            StateMessage(AppIcons.Locked, "No dashboard role", "An administrator must grant this account a dashboard role.",
-                "Sign out", onSignOut, modifier = Modifier.testTag("role_required"))
+            StateMessage(AppIcons.Locked, "No access yet", "Ask the Home Owner to add this account.",
+                "Sign out", signOut, modifier = Modifier.testTag("role_required"))
         }
-    } else Console(state, presenter, tab, onTabChange, onSignOut, modifier)
+    } else Console(state, presenter, tab, onTabChange, signOut, modifier, activity, askForNotifications)
 }
 
 @Composable
 private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTab, onTabChange: (FleetTab) -> Unit,
-                    onSignOut: () -> Unit, modifier: Modifier) {
+                    onSignOut: () -> Unit, modifier: Modifier, activity: ActivityViewModel, askForNotifications: Boolean) {
     val view = LocalView.current
     var switcherOpen by rememberSaveable { mutableStateOf(false) }
     var detailName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -102,7 +124,7 @@ private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTa
     val detail = detailName?.let(Detail::valueOf)?.takeIf { tab == FleetTab.HOME }
 
     // Water and Camera grow out of the card that opened them and shrink back into it. Home stays composed
-    // underneath, so the operator returns to the same scroll position. A restored detail (no card bounds) snaps open.
+    // underneath, so the user returns to the same scroll position. A restored detail (no card bounds) snaps open.
     var origin by remember { mutableStateOf<Rect?>(null) }
     var host by remember { mutableStateOf(Offset.Zero) }
     var shown by remember { mutableStateOf(detail) }
@@ -118,6 +140,35 @@ private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTa
     }
     val open: (Detail) -> (Rect?) -> Unit = { d -> { bounds -> origin = bounds; detailName = d.name } }
 
+    // A notification tap lands on Activity; the screen scrolls to the row and consumes the link.
+    val link by ActivityDeepLink.pending.collectAsState()
+    LaunchedEffect(link) {
+        if (link == null) return@LaunchedEffect
+        detailName = null; onTabChange(FleetTab.ALERTS)
+        if (link?.eventId == null) ActivityDeepLink.consume()
+    }
+    val feed by activity.state.collectAsState()
+    val prefs = activity.repository.prefs
+    val promptDismissed by prefs.promptDismissed.collectAsState()
+    val waterPercent by prefs.waterPercent.collectAsState()
+    val access = if (askForNotifications) rememberNotificationAccess(prefs) else null
+    // A row opens what it is about: water and alerts → Water, camera → Camera, anything else → that gate's Home.
+    val actions = ActivityActions(
+            open = { e ->
+                activity.setRead(e.id)
+                val id = e.deviceId
+                if (id != null && state.devices.any { it.id == id }) {
+                    presenter.select(id); origin = null
+                    detailName = e.destination()?.name
+                    onTabChange(FleetTab.HOME)
+                }
+            },
+            setRead = { id, read -> activity.setRead(id, read) },
+            markAllRead = { activity.markAllRead() },
+            dismiss = { activity.dismiss(it) },
+            restore = { activity.restore(it) },
+            retry = presenter::retry)
+
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it.positionInRoot() }) {
         Box(Modifier.fillMaxSize().then(if (shown != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             Crossfade(tab, animationSpec = tween(Motion.EXIT_MS + 20), label = "fleetTab") { current ->
@@ -126,13 +177,18 @@ private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTa
                         onOpenAlerts = { onTabChange(FleetTab.ALERTS) },
                         onOpenWater = open(Detail.WATER), onOpenCamera = open(Detail.CAMERA),
                         onRetry = presenter::retry, onOpenDevices = { onTabChange(FleetTab.DEVICES) },
-                        focused = switcherOpen)
+                        focused = switcherOpen, unread = feed.unread, onRefresh = presenter::refresh)
                     FleetTab.DEVICES -> FloodgatesScreen(state, onOpen = select, onAdd = { adding = true }, onRetry = presenter::retry,
-                        modifier = Modifier.stagedBehind(adding, reduced))
-                    FleetTab.ALERTS -> ActivityScreen(state, onOpenDevice = select, onRetry = presenter::retry)
+                        modifier = Modifier.stagedBehind(adding, reduced), onLink = presenter::linkDevice,
+                        onUnlink = presenter::unlinkDevice, onApprove = presenter::approveRequest)
+                    FleetTab.ALERTS -> ActivityScreen(state, feed, actions,
+                        prompt = access?.takeIf { !promptDismissed }?.let { PromptSlot(it, prefs::dismissPrompt) },
+                        focusEventId = link?.eventId, onFocusHandled = ActivityDeepLink::consume)
                     FleetTab.SETTINGS -> SettingsScreen(state, onSelect = presenter::select,
                         onSaveConfig = presenter::saveConfig, onSaveVision = presenter::saveVisionConfig,
-                        onSetRole = presenter::setRole, onRevokeRole = presenter::revokeRole, onSignOut = onSignOut)
+                        onAddUser = presenter::addUser, onLinkUser = presenter::linkUser, onRevokeRole = presenter::revokeRole,
+                        onSignOut = onSignOut,
+                        prefs = prefs, onClearActivity = { activity.repository.clearSaved() })
                 }
             }
         }
@@ -140,7 +196,7 @@ private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTa
             val from = origin?.translate(-host.x, -host.y)
             Box(Modifier.fillMaxSize().expandFrom(from, { expand.value }, reduced).background(FloodGateDashboardBackground)) {
                 when (d) {
-                    Detail.WATER -> WaterScreen(state, onBack = { detailName = null })
+                    Detail.WATER -> WaterScreen(state, onBack = { detailName = null }, percentByDefault = waterPercent)
                     Detail.CAMERA -> CameraScreen(state, onBack = { detailName = null })
                 }
             }
@@ -150,9 +206,16 @@ private fun Console(state: FleetUiState, presenter: FleetPresenter, tab: FleetTa
 
     if (switcherOpen) DeviceSwitcherSheet(state, onSelect = { presenter.select(it); switcherOpen = false },
         onManage = { switcherOpen = false; onTabChange(FleetTab.DEVICES) }, onDismiss = { switcherOpen = false })
-    if (adding && state.isAdmin) AddFloodgateDialog(state.devices.map { it.id }.toSet(),
-        onAdd = { info, done -> presenter.addDevice(info) { e -> done(e); if (e == null) presenter.select(info.id) } },
+    // Registering adds the floodgate to deviceIndex only; it is never linked to an account here.
+    if (adding && state.isAdmin) AddFloodgateDialog(state.data.index.map { it.id }.toSet(),
+        onAdd = { info, done -> presenter.addDevice(info, done) },
         onDismiss = { adding = false })
+}
+
+private fun ActivityEvent.destination(): Detail? = when {
+    type == ActivityType.ALERT || type.startsWith("WATER_") || type.startsWith("INCIDENT_") || type.startsWith("SENSOR_FAULT") -> Detail.WATER
+    type.startsWith("VISION_") || type == "SENSOR_VISION_DISAGREE" -> Detail.CAMERA
+    else -> null
 }
 
 /**

@@ -208,7 +208,7 @@ private object RecoveryDesign {
     val CenterClearance = 88.dp
     val CircleSize = 64.dp
     val IconSize = 32.dp
-    val EmailCircle = com.example.floodgate.ui.theme.FloodGateAction.copy(alpha = 0.08f)
+    val EmailCircle = com.example.floodgate.ui.theme.FloodGateLightPalette.primaryStrong.copy(alpha = 0.08f)
 }
 
 @Preview(name = "Forgot Password", widthDp = 412, heightDp = 917)

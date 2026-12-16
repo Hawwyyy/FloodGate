@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,19 +28,32 @@ import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 
-/** Devices tab: every floodgate in deviceIndex, sorted by id. Tapping one makes it active and opens Home. */
+/**
+ * Devices tab: the floodgates linked to this account (deviceOwners[id] == uid). Tapping one makes it active and opens Home.
+ * The Home Owner also links a floodgate by its device ID, unlinks one, registers a new one, and approves devices
+ * that asked to join (deviceRequests). Approving binds the device but adds no owner: linking is always a separate step.
+ */
 @Composable
 fun FloodgatesScreen(state: FleetUiState, onOpen: (String) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier,
-                     onRetry: () -> Unit = {}) {
+                     onRetry: () -> Unit = {}, onLink: (String, (String?) -> Unit) -> Unit = { _, done -> done(null) },
+                     onUnlink: (String, (String?) -> Unit) -> Unit = { _, done -> done(null) },
+                     onApprove: (DeviceRequest, DeviceInfo, (String?) -> Unit) -> Unit = { _, _, done -> done(null) }) {
     val reduced = rememberReducedMotion()
+    var linking by rememberSaveable { mutableStateOf(false) }
+    var unlinking by rememberSaveable { mutableStateOf<String?>(null) }
+    var approving by rememberSaveable { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
     LazyColumn(modifier.fillMaxSize().testTag("floodgates_screen"), contentPadding = PaddingValues(Gap.S20),
         verticalArrangement = Arrangement.spacedBy(Gap.S12)) {
         item {
             Column(Modifier.padding(bottom = Gap.S4), verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
                 Text("Floodgates", style = MaterialTheme.typography.headlineMedium, color = FloodGateNeutral900,
                     modifier = Modifier.semantics { heading() })
-                Text(if (state.devices.isEmpty()) "Registered floodgates appear here" else "${state.devices.size} registered · tap one to view it",
+                Text(if (state.devices.isEmpty()) "Floodgates linked to this account appear here"
+                    else "${state.devices.size} linked · tap one to view it",
                     style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
+                notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FloodGateDangerStrong,
+                    modifier = Modifier.testTag("floodgates_notice")) }
             }
         }
         when {
@@ -48,22 +62,129 @@ fun FloodgatesScreen(state: FleetUiState, onOpen: (String) -> Unit, onAdd: () ->
             }
             state.loading -> items(3) { SkeletonCard(lines = 3) }
             state.devices.isEmpty() -> item {
-                StateMessage(AppIcons.Empty, "No floodgates registered yet.",
-                    if (state.isAdmin) "Add the first floodgate with its device id." else "An administrator registers floodgates.",
-                    if (state.isAdmin) "Add floodgate" else null, onAdd.takeIf { state.isAdmin })
+                StateMessage(AppIcons.Empty, "No devices linked to this account yet.",
+                    if (state.isAdmin) "Link a floodgate you own by entering its device ID." else "Only the Home Owner can link floodgates.",
+                    if (state.isAdmin) "Add device to account" else null, ({ linking = true }).takeIf { state.isAdmin },
+                    modifier = Modifier.testTag("devices_empty"))
             }
             else -> {
                 items(state.devices, key = { it.id }) { d ->
-                    DeviceCard(state, d, d.id == state.selected?.id, reduced) { onOpen(d.id) }
+                    DeviceCard(state, d, d.id == state.selected?.id, reduced,
+                        onUnlink = ({ unlinking = d.id }).takeIf { state.isAdmin }) { onOpen(d.id) }
                 }
-                if (state.isAdmin) item(key = "add") { AddCard(onAdd, reduced) }
+                if (state.isAdmin) item(key = "add") { AddCard({ linking = true }, reduced) }
             }
         }
+        if (state.isAdmin && !state.loading) {
+            item(key = "register") {
+                TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("register_floodgate")) {
+                    Text("Register a new floodgate", color = FloodGatePrimaryStrong, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (state.data.requests.isNotEmpty()) {
+                item(key = "requests_title") {
+                    Text("Pending devices", style = MaterialTheme.typography.titleMedium, color = FloodGateNeutral900,
+                        modifier = Modifier.padding(top = Gap.S8).semantics { heading() })
+                }
+                items(state.data.requests, key = { "req_" + it.deviceId }) { r -> RequestCard(r) { approving = r.deviceId } }
+            }
+        }
+    }
+
+    if (linking) LinkDeviceDialog(onLink = onLink, onDismiss = { linking = false })
+    unlinking?.let { id ->
+        val name = state.devices.firstOrNull { it.id == id }?.info?.name ?: id
+        ConfirmDialog("Unlink $name?", "It disappears from this account. The floodgate keeps working; link it again with its device ID.",
+            "Unlink", "unlink_confirm", onConfirm = { unlinking = null; onUnlink(id) { notice = it } }, onDismiss = { unlinking = null })
+    }
+    approving?.let { id ->
+        state.data.requests.firstOrNull { it.deviceId == id }?.let { r ->
+            ApproveDialog(r, state.data.index.firstOrNull { it.id == id }, onApprove) { approving = null }
+        } ?: run { approving = null }
     }
 }
 
 @Composable
-private fun DeviceCard(state: FleetUiState, d: DeviceSnapshot, viewing: Boolean, reduced: Boolean, onClick: () -> Unit) {
+private fun RequestCard(r: DeviceRequest, onApprove: () -> Unit) {
+    FleetCard(Modifier.testTag("request_${r.deviceId}")) {
+        Text(r.deviceId, style = MaterialTheme.typography.titleSmall, color = FloodGateNeutral900)
+        Text(r.email, style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600, maxLines = 1)
+        Button(onClick = onApprove, shape = RoundedCornerShape(FloodGateRadius.Card),
+            colors = ButtonDefaults.buttonColors(containerColor = FloodGatePrimaryStrong),
+            modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("approve_${r.deviceId}")) {
+            Text("Approve", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** Writes deviceOwners/{id} = this account, once the id passes the format, existence and ownership checks. */
+@Composable
+private fun LinkDeviceDialog(onLink: (String, (String?) -> Unit) -> Unit, onDismiss: () -> Unit) {
+    var id by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val idError = if (id.isNotEmpty() && !DEVICE_ID.matches(id)) "3–40 lowercase letters, digits or underscores" else null
+    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, shape = RoundedCornerShape(FloodGateRadius.Sheet), containerColor = FloodGateNeutral0,
+        title = { Text("Add device to account", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.S12)) {
+                Text("Enter the device ID printed on your floodgate or shown when it was set up.",
+                    style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
+                OutlinedTextField(id, { id = it.trim().lowercase().take(40); error = null }, label = { Text("Device ID") }, singleLine = true,
+                    placeholder = { Text("floodgate_01") }, isError = idError != null || error != null,
+                    supportingText = (idError ?: error)?.let { { Text(it, modifier = Modifier.testTag("link_error")) } },
+                    shape = RoundedCornerShape(FloodGateRadius.Input), modifier = Modifier.testTag("link_id"))
+            }
+        },
+        confirmButton = {
+            Button(onClick = { saving = true; onLink(id) { e -> saving = false; if (e == null) onDismiss() else error = e } },
+                enabled = id.isNotEmpty() && idError == null && !saving, shape = RoundedCornerShape(FloodGateRadius.Card),
+                colors = ButtonDefaults.buttonColors(containerColor = FloodGatePrimaryStrong),
+                modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("link_confirm")) {
+                Text(if (saving) "Adding…" else "Add", style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+            Text("Cancel", color = FloodGateNeutral600, style = MaterialTheme.typography.labelLarge) } })
+}
+
+/** Approve a device's request: binding + index entry (existing name and location kept), request removed. No owner. */
+@Composable
+private fun ApproveDialog(r: DeviceRequest, existing: DeviceInfo?, onApprove: (DeviceRequest, DeviceInfo, (String?) -> Unit) -> Unit,
+                          onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var location by remember { mutableStateOf(existing?.location ?: "") }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = { if (!saving) onDismiss() }, shape = RoundedCornerShape(FloodGateRadius.Sheet), containerColor = FloodGateNeutral0,
+        title = { Text("Approve ${r.deviceId}", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Gap.S12)) {
+                Text("Lets this device report to FloodGate. To see it here, add it to your account afterwards.",
+                    style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
+                OutlinedTextField(name, { name = it.take(80); error = null }, label = { Text("Name") }, singleLine = true,
+                    shape = RoundedCornerShape(FloodGateRadius.Input), modifier = Modifier.testTag("approve_name"))
+                OutlinedTextField(location, { location = it.take(120); error = null }, label = { Text("Location") }, singleLine = true,
+                    shape = RoundedCornerShape(FloodGateRadius.Input), modifier = Modifier.testTag("approve_location"))
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = FloodGateDangerStrong) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { saving = true; onApprove(r, DeviceInfo(r.deviceId, name.trim(), location.trim())) { e -> saving = false
+                if (e == null) onDismiss() else error = e } },
+                enabled = name.isNotBlank() && !saving, shape = RoundedCornerShape(FloodGateRadius.Card),
+                colors = ButtonDefaults.buttonColors(containerColor = FloodGatePrimaryStrong),
+                modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("approve_confirm")) {
+                Text(if (saving) "Approving…" else "Approve", style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
+            Text("Cancel", color = FloodGateNeutral600, style = MaterialTheme.typography.labelLarge) } })
+}
+
+@Composable
+private fun DeviceCard(state: FleetUiState, d: DeviceSnapshot, viewing: Boolean, reduced: Boolean, onUnlink: (() -> Unit)?,
+                       onClick: () -> Unit) {
     val s = d.status
     val online = state.online(d)
     val source = remember { MutableInteractionSource() }
@@ -104,6 +225,11 @@ private fun DeviceCard(state: FleetUiState, d: DeviceSnapshot, viewing: Boolean,
                 Text(it, style = MaterialTheme.typography.bodySmall, color = if (incident) FloodGateDangerStrong else FloodGateNeutral900,
                     modifier = Modifier.testTag("hint_${d.id}"))
             }
+            if (onUnlink != null) TextButton(onClick = onUnlink, contentPadding = PaddingValues(horizontal = Gap.S4),
+                modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("unlink_${d.id}")
+                    .semantics { contentDescription = "Unlink ${d.info.name ?: d.id} from this account" }) {
+                Text("Unlink", color = FloodGateDangerStrong, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -127,11 +253,11 @@ private fun AddCard(onAdd: () -> Unit, reduced: Boolean) {
         shape = RoundedCornerShape(FloodGateRadius.Card),
         border = BorderStroke(FloodGateSize.Hairline, FloodGateNeutral450),
         modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.TouchTarget + Gap.S16).pressScale(source, reduced)
-            .testTag("add_floodgate").semantics { contentDescription = "Add floodgate" }) {
+            .testTag("add_floodgate").semantics { contentDescription = "Add device to account" }) {
         Row(Modifier.padding(Gap.S16), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             AppIcon(AppIcons.Add, null, FloodGateSize.Icon)
             Spacer(Modifier.width(Gap.S8))
-            Text("Add floodgate", style = MaterialTheme.typography.labelLarge)
+            Text("Add device to account", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -197,7 +323,7 @@ fun AddFloodgateDialog(existing: Set<String>, onAdd: (DeviceInfo, (String?) -> U
         title = { Text("Add floodgate", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Gap.S12)) {
-                Text("Registers the floodgate in deviceIndex. The device account binding is set up separately.",
+                Text("Registers a new floodgate. It isn't linked to any account; add it to yours afterwards.",
                     style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
                 OutlinedTextField(id, { id = it.trim().take(40); error = null }, label = { Text("Device id") }, singleLine = true,
                     placeholder = { Text("floodgate_03") }, isError = idError != null,

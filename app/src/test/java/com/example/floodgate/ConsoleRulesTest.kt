@@ -38,15 +38,14 @@ class ConsoleRulesTest {
         assertFalse(ConsoleRules.pendingLive(acked, now))
     }
 
-    @Test fun commandsNeedARoleOnlineChannelsAndNoLivePending() {
+    @Test fun onlyTheHomeOwnerCommandsAndOnlyWhenOnlineWithNoLivePending() {
         val d = device()
-        assertTrue(ConsoleRules.canCommand(d, Role.operator, true, now, false))
         assertTrue(ConsoleRules.canCommand(d, Role.admin, true, now, false))
         assertFalse(ConsoleRules.canCommand(d, Role.viewer, true, now, false))
         assertFalse(ConsoleRules.canCommand(d, null, true, now, false))
-        assertFalse(ConsoleRules.canCommand(d, Role.operator, true, now, true))
-        assertFalse(ConsoleRules.canCommand(d.copy(commandChannelsReady = false), Role.operator, true, now, false))
-        assertFalse(ConsoleRules.canCommand(device(pending = Command("x".repeat(20), Action.OPEN, now - 1_000, uid)), Role.operator, true, now, false))
+        assertFalse(ConsoleRules.canCommand(d, Role.admin, true, now, true))
+        assertFalse(ConsoleRules.canCommand(d.copy(commandChannelsReady = false), Role.admin, true, now, false))
+        assertFalse(ConsoleRules.canCommand(device(pending = Command("x".repeat(20), Action.OPEN, now - 1_000, uid)), Role.admin, true, now, false))
     }
 
     @Test fun transactionAbortsOnStaleHeartbeatOldIssueOrFreshUnackedRow() {
@@ -68,7 +67,7 @@ class ConsoleRulesTest {
         assertEquals("Device", ConsoleRules.requestedBy("dev-uid", d, uid))
         assertEquals("CV service", ConsoleRules.requestedBy("cv-uid", d, uid))
         assertEquals("Decision service", ConsoleRules.requestedBy("dec-uid", d, uid))
-        assertEquals("Operator", ConsoleRules.requestedBy("someone", d, uid))
+        assertEquals("User", ConsoleRules.requestedBy("someone", d, uid))
         assertEquals("No command", ConsoleRules.ackLabel(d, now))
         val p = Command("c".repeat(20), Action.CLOSE, now - 1_000, uid)
         assertEquals("Awaiting device", ConsoleRules.ackLabel(device(pending = p), now))
@@ -136,7 +135,7 @@ class ConsoleRulesTest {
             Log("3", "INCIDENT_OPENED", "", 1, "floodgate_01", "inc1"))
         assertEquals(EventSource.VISION, ConsoleRules.source("VISION_SEVERITY"))
         assertEquals(EventSource.DECISION, ConsoleRules.source("SENSOR_VISION_DISAGREE"))
-        assertEquals(EventSource.OPERATOR, ConsoleRules.source("MODE_CHANGED"))
+        assertEquals(EventSource.USER, ConsoleRules.source("MODE_CHANGED"))
         assertEquals(EventSource.DEVICE, ConsoleRules.source("HEARTBEAT"))
         val groups = ConsoleRules.groupEvents(events)
         assertEquals(listOf("inc1", ConsoleRules.DEVICE_EVENTS), groups.map { it.first })

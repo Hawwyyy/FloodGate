@@ -39,9 +39,10 @@ object AppIcons {
     @DrawableRes val Barrier = R.drawable.lucide_shield             // barrier protection deploying
     @DrawableRes val SystemStatus = R.drawable.lucide_activity      // system health
     @DrawableRes val Online = R.drawable.lucide_wifi                // connected
+    @DrawableRes val Offline = R.drawable.lucide_wifi_off           // a floodgate stopped reporting
     @DrawableRes val Vision = R.drawable.lucide_camera              // camera / vision source
     @DrawableRes val Decision = R.drawable.lucide_scale             // decision service source
-    @DrawableRes val Operator = R.drawable.lucide_user              // a person (operator) source
+    @DrawableRes val Person = R.drawable.lucide_user                // a person (User / Home Owner) source
     @DrawableRes val Device = R.drawable.lucide_cpu                 // the device's own events
 
     // Actions and navigation
@@ -57,6 +58,23 @@ object AppIcons {
     @DrawableRes val Email = R.drawable.lucide_mail
     @DrawableRes val ShowPassword = R.drawable.lucide_eye
     @DrawableRes val HidePassword = R.drawable.lucide_eye_off
+    @DrawableRes val MarkRead = R.drawable.lucide_check_check       // mark activity as read
+    @DrawableRes val Dismiss = R.drawable.lucide_trash_2            // remove an item from the feed
+    @DrawableRes val NotificationsOff = R.drawable.lucide_bell_off  // notifications blocked or turned off
+    @DrawableRes val Buzzer = R.drawable.lucide_volume_2             // the floodgate's local buzzer
+    @DrawableRes val Advanced = R.drawable.lucide_sliders_horizontal // technical settings
+    @DrawableRes val Calibration = R.drawable.lucide_gauge          // probe and servo calibration
+    @DrawableRes val Role = R.drawable.lucide_id_card               // an account's dashboard role
+    @DrawableRes val Users = R.drawable.lucide_users                // manage people and roles
+    @DrawableRes val Identifier = R.drawable.lucide_hash            // a raw id (account UID)
+    @DrawableRes val Copy = R.drawable.lucide_copy                  // copy to clipboard
+    @DrawableRes val SignOut = R.drawable.lucide_log_out
+    @DrawableRes val Licences = R.drawable.lucide_file_text         // open-source licences
+    @DrawableRes val Rising = R.drawable.lucide_trending_up         // water level rising
+    @DrawableRes val Falling = R.drawable.lucide_trending_down      // water level falling
+    @DrawableRes val Steady = R.drawable.lucide_move_right          // water level steady
+    @DrawableRes val More = R.drawable.lucide_ellipsis_vertical     // overflow menu of secondary actions
+    @DrawableRes val Updated = R.drawable.lucide_clock              // when the data was last updated
 }
 
 /**

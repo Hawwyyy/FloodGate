@@ -102,10 +102,28 @@ object ContractParser {
 
     fun roles(value: Any?): Map<String, Role> = value.map().orEmpty().mapNotNull { (k, v) ->
         val uid = k as? String ?: return@mapNotNull null
-        v.map()?.get("role").enum<Role>()?.let { uid to it }
+        role(v.map()?.get("role"))?.let { uid to it }
     }.toMap()
 
-    fun role(value: Any?): Role? = value.enum<Role>()
+    /** "admin" is the Home Owner. "viewer" and the legacy "operator" are both a read-only User. */
+    fun role(value: Any?): Role? = when (value.str()) {
+        "admin" -> Role.admin
+        "viewer", "operator" -> Role.viewer
+        else -> null
+    }
+
+    /** deviceOwners: deviceId → the one owner uid. */
+    fun owners(value: Any?): Map<String, String> = value.map().orEmpty().mapNotNull { (k, v) ->
+        val id = k as? String ?: return@mapNotNull null
+        v.str()?.let { id to it }
+    }.toMap()
+
+    /** deviceRequests/{deviceId} = { uid, email, requestedAt }, written by a device on first boot. Oldest first. */
+    fun requests(value: Any?): List<DeviceRequest> = value.map().orEmpty().mapNotNull { (k, v) ->
+        val m = v.map() ?: return@mapNotNull null
+        DeviceRequest(k as? String ?: return@mapNotNull null, m["uid"].str() ?: return@mapNotNull null,
+            m["email"].str().orEmpty(), m["requestedAt"].long() ?: 0L)
+    }.sortedBy { it.requestedAt }
 
     // ---- writes: exactly the shapes the server validates ----
 

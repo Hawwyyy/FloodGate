@@ -29,6 +29,7 @@ import com.example.floodgate.fleet.model.DeviceSnapshot
 import com.example.floodgate.fleet.presenter.CameraState
 import com.example.floodgate.fleet.presenter.ConsoleRules
 import com.example.floodgate.fleet.presenter.FleetUiState
+import com.example.floodgate.fleet.presenter.Tone
 import com.example.floodgate.ui.theme.*
 import com.example.floodgate.ui.components.AppIcon
 import com.example.floodgate.ui.components.AppIcons
@@ -54,10 +55,11 @@ internal fun DetailHeader(title: String, subtitle: String, onBack: () -> Unit) {
 
 /** Water: telemetry history (last 120 readings), unit toggle, and the confirmation metrics. */
 @Composable
-fun WaterScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun WaterScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = Modifier, percentByDefault: Boolean = false) {
     BackHandler(onBack = onBack)
     val d = state.selected
-    var percentMode by rememberSaveable { mutableStateOf(false) }
+    // Starts in the unit chosen in Settings; the toggle here still switches it for this visit.
+    var percentMode by rememberSaveable { mutableStateOf(percentByDefault) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gap.S20).testTag("water_screen"),
         verticalArrangement = Arrangement.spacedBy(Gap.S16)) {
         DetailHeader("Water", d?.let { it.info.name ?: it.id } ?: "No floodgate", onBack)
@@ -70,6 +72,14 @@ fun WaterScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = Mo
 private fun WaterBody(state: FleetUiState, d: DeviceSnapshot, percentMode: Boolean, onUnit: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Gap.S16)) {
         ConnectionChips(state, d)
+        // The full "What is happening" panel; Home shows its first line only.
+        val e = ConsoleRules.explanation(d, state.connected, state.now)
+        FleetCard(Modifier.testTag("explanation")) {
+            CardTitleRow("What is happening")
+            Text(e.situation, style = MaterialTheme.typography.titleMedium, color = FloodGateNeutral900, modifier = Modifier.testTag("situation"))
+            ExplanationFact("Effect", e.effect)
+            ExplanationFact("Next step", e.next)
+        }
         FleetCard(Modifier.testTag("water_chart_card")) {
             CardTitleRow("History") { UnitToggle(percentMode, onUnit) }
             if (d.history.isEmpty()) Text("No readings yet.", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
@@ -90,6 +100,27 @@ private fun WaterBody(state: FleetUiState, d: DeviceSnapshot, percentMode: Boole
             FactRow("Vision level", percent(d.vision?.cvLevel))
             FactRow("Vision severity", d.vision?.severity?.name ?: "—", tone = d.vision?.severity?.tone())
         }
+        // The last command in full: Home only mentions it while it is pending or went wrong.
+        FleetCard(Modifier.testTag("command_card")) {
+            CardTitleRow("Last command")
+            FactRow("Operating mode", s?.controlMode ?: "Unknown")
+            FactRow("Requested action", d.pending?.action?.name ?: "—")
+            FactRow("Requested by", ConsoleRules.requestedBy(d.pending?.issuedBy, d, state.session?.uid))
+            val ackTone = when {
+                d.ack != null -> if (d.ack.result == "APPLIED") Tone.OK else Tone.DANGER
+                ConsoleRules.pendingExpired(d, state.now) -> Tone.WARN
+                else -> null
+            }
+            FactRow("Acknowledgement", ConsoleRules.ackLabel(d, state.now), tag = "ack_detail", tone = ackTone)
+        }
+    }
+}
+
+@Composable
+private fun ExplanationFact(label: String, text: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = FloodGateNeutral600)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral900)
     }
 }
 
@@ -134,6 +165,9 @@ internal fun WaterChart(d: DeviceSnapshot, percentMode: Boolean, height: Dp) {
     // The series draws in left to right, the direction time flows, once per floodgate. Live readings
     // arriving afterwards extend the line without replaying it. The threshold is a reference, so it never animates.
     val reveal = rememberReveal(d.id, rememberReducedMotion())
+    val dangerColor = FloodGateDanger
+    val visionColor = FloodGateNeutral500
+    val probeColor = FloodGatePrimary
     val description = "Water history, ${points.size} readings. Latest ${latest?.let { if (percentMode) "%.1f percent".format(it) else "ADC ${it.toInt()}" } ?: "unknown"}." +
         (threshold?.let { " Dashed red line is the threshold, ADC ${it.toInt()}." } ?: "")
     Canvas(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(FloodGateRadius.Chip)).background(FloodGateNeutral50)
@@ -145,7 +179,7 @@ internal fun WaterChart(d: DeviceSnapshot, percentMode: Boolean, height: Dp) {
         fun x(t: Long) = pad + (t - t0).toFloat() / (t1 - t0) * (size.width - pad * 2)
         fun y(v: Float) = size.height - pad - (v.coerceIn(0f, max) / max) * (size.height - pad * 2)
         threshold?.let { val ty = y(it)
-            drawLine(FloodGateDanger, Offset(0f, ty), Offset(size.width, ty), FloodGateSize.Hairline.toPx(),
+            drawLine(dangerColor, Offset(0f, ty), Offset(size.width, ty), FloodGateSize.Hairline.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))) }
         fun line(series: List<Pair<Long, Float>>, color: Color, width: Float, dashed: Boolean) {
             if (series.size < 2) return
@@ -153,9 +187,9 @@ internal fun WaterChart(d: DeviceSnapshot, percentMode: Boolean, height: Dp) {
             drawPath(path, color, style = Stroke(width, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(14f, 10f)) else null))
         }
         clipRect(right = size.width * reveal.value) {
-            line(vision, FloodGateNeutral500, (Gap.S4 / 2).toPx(), true)
-            vision.forEach { (t, v) -> drawCircle(FloodGateNeutral500, (Gap.S4 / 2).toPx(), Offset(x(t), y(v))) }
-            line(points, FloodGatePrimary, (Gap.S4 / 2).toPx() * 1.25f, false)
+            line(vision, visionColor, (Gap.S4 / 2).toPx(), true)
+            vision.forEach { (t, v) -> drawCircle(visionColor, (Gap.S4 / 2).toPx(), Offset(x(t), y(v))) }
+            line(points, probeColor, (Gap.S4 / 2).toPx() * 1.25f, false)
         }
     }
 }
@@ -183,6 +217,12 @@ fun CameraScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = M
             FactRow("Confidence", v.conf?.let { "%.2f".format(it) } ?: "—")
             FactRow("Frames in agreement", v.framesAgree?.toString() ?: "—")
             FactRow("Agreement with probe", ConsoleRules.agreement(d, state.now))
+        }
+        if (d != null) FleetCard(Modifier.testTag("decision_card")) {
+            CardTitleRow("Decision")
+            FactRow("Decision state", d.decision?.state?.name ?: "—", tag = "decision_state")
+            FactRow("Decision severity", d.decision?.severity?.name ?: "—", tone = d.decision?.severity?.tone())
+            FactRow("Incident", d.decision?.incidentId?.takeIf { ConsoleRules.activeIncident(d) } ?: "None")
         }
     }
 }

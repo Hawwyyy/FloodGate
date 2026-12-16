@@ -75,7 +75,6 @@ fun SignUpScreen(
     onClearAuthError: () -> Unit = {},
     onBackClick: () -> Unit = {},
     onSignUpClick: (SignUpCredentials) -> Unit = {},
-    onGoogleSignUpClick: () -> Unit = {},
     onSignInClick: () -> Unit = {}
 ) {
     var firstName by remember { mutableStateOf("") }
@@ -85,7 +84,6 @@ fun SignUpScreen(
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
-    var role by remember { mutableStateOf("viewer") }
     var fieldErrors by remember { mutableStateOf(SignUpFieldErrors()) }
 
     val submit: () -> Unit = {
@@ -98,7 +96,7 @@ fun SignUpScreen(
                 confirmPassword = confirmPassword
             )
             fieldErrors = validation.errors
-            validation.credentials?.copy(role = role)?.let(onSignUpClick)
+            validation.credentials?.let(onSignUpClick)
         }
     }
 
@@ -196,13 +194,10 @@ fun SignUpScreen(
                         onConfirmPasswordVisibilityChange = {
                             confirmPasswordVisible = !confirmPasswordVisible
                         },
-                        role = role,
-                        onRoleChange = { role = it; onClearAuthError() },
                         errors = fieldErrors,
                         isLoading = isLoading,
                         authError = authError,
                         onSignUpClick = submit,
-                        onGoogleSignUpClick = onGoogleSignUpClick,
                         onSignInClick = onSignInClick
                     )
                 }
@@ -227,13 +222,10 @@ private fun SignUpCard(
     onConfirmPasswordChange: (String) -> Unit,
     confirmPasswordVisible: Boolean,
     onConfirmPasswordVisibilityChange: () -> Unit,
-    role: String,
-    onRoleChange: (String) -> Unit,
     errors: SignUpFieldErrors,
     isLoading: Boolean,
     authError: String?,
     onSignUpClick: () -> Unit,
-    onGoogleSignUpClick: () -> Unit,
     onSignInClick: () -> Unit
 ) {
     val cardShape = MaterialTheme.shapes.extraLarge
@@ -367,9 +359,6 @@ private fun SignUpCard(
             onTrailingIconClick = onConfirmPasswordVisibilityChange
         )
 
-        Spacer(modifier = Modifier.height(FloodGateSpacing.Sm))
-        RolePicker(role, onRoleChange, enabled = !isLoading)
-
         if (authError != null) {
             Spacer(modifier = Modifier.height(FloodGateSpacing.Xs))
             Text(
@@ -387,20 +376,6 @@ private fun SignUpCard(
             onClick = onSignUpClick,
             enabled = !isLoading,
             loading = isLoading
-        )
-
-        Spacer(modifier = Modifier.height(FloodGateSpacing.Sm))
-
-        OrDivider()
-
-        Spacer(modifier = Modifier.height(FloodGateSpacing.Sm))
-
-        AuthButton(
-            label = stringResource(R.string.continue_with_google),
-            filled = false,
-            leadingIcon = R.drawable.google_icon,
-            onClick = onGoogleSignUpClick,
-            enabled = !isLoading
         )
 
         Spacer(modifier = Modifier.height(FloodGateSpacing.Sm))
@@ -449,26 +424,5 @@ private object SignUpDesign {
 private fun SignUpScreenPreview() {
     FloodGateTheme {
         SignUpScreen()
-    }
-}
-
-/** Requested dashboard role. Viewers read only; operators can also send gate commands. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RolePicker(role: String, onChange: (String) -> Unit, enabled: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(FloodGateSpacing.Xs)) {
-        Text(stringResource(R.string.sign_up_role_label), style = MaterialTheme.typography.labelLarge, color = FloodGateNeutral900)
-        Row(horizontalArrangement = Arrangement.spacedBy(FloodGateSpacing.Xs)) {
-            listOf("viewer" to R.string.sign_up_role_viewer, "operator" to R.string.sign_up_role_operator).forEach { (value, label) ->
-                androidx.compose.material3.FilterChip(selected = role == value, onClick = { onChange(value) }, enabled = enabled,
-                    label = { Text(stringResource(label), style = MaterialTheme.typography.labelLarge) },
-                    shape = RoundedCornerShape(FloodGateRadius.Chip),
-                    leadingIcon = if (role == value) { { AppIcon(AppIcons.Selected, null, FloodGateSize.IconSmall) } } else null,
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = FloodGatePrimarySoft,
-                        selectedLabelColor = FloodGatePrimaryStrong, selectedLeadingIconColor = FloodGatePrimaryStrong),
-                    modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("role_$value"))
-            }
-        }
-        Text(stringResource(R.string.sign_up_role_hint), style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
     }
 }

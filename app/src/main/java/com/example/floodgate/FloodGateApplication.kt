@@ -8,6 +8,7 @@ class FloodGateApplication : Application() {
         super.onCreate()
         FirebaseApp.initializeApp(this)
         installRecoveryAppCheck()
+        com.example.floodgate.activity.ActivityChannels.create(this)
         // Must run before any other database call. Cached values keep showing while offline;
         // freshness rules (heartbeat, vision age) label them stale rather than live.
         try {

@@ -11,7 +11,7 @@ data class Explanation(val situation: String, val effect: String, val next: Stri
 
 enum class CameraState { LIVE, STALE, OFF }
 
-enum class EventSource { VISION, DECISION, OPERATOR, DEVICE }
+enum class EventSource { VISION, DECISION, USER, DEVICE }
 
 /**
  * The web dashboard's business rules, so both clients agree on every derived state.
@@ -61,7 +61,7 @@ object ConsoleRules {
     // ---- commands ----
 
     fun canCommand(d: DeviceSnapshot, role: Role?, connected: Boolean, now: Long, inFlight: Boolean) =
-        role != null && role != Role.viewer && online(d, connected, now) && d.commandChannelsReady &&
+        role == Role.admin && online(d, connected, now) && d.commandChannelsReady &&
             !pendingLive(d, now) && !inFlight
 
     /**
@@ -82,7 +82,7 @@ object ConsoleRules {
         issuedBy == d.bindings.device -> "Device"
         issuedBy == d.bindings.cv -> "CV service"
         issuedBy == d.bindings.decision -> "Decision service"
-        else -> "Operator"
+        else -> "User"
     }
 
     fun ackLabel(d: DeviceSnapshot, now: Long): String = when {
@@ -115,12 +115,12 @@ object ConsoleRules {
             DecisionState.CLOSED -> return Banner(Tone.DANGER, "Closed: closed automatically at severity $sev. It stays closed " +
                 "while water is on the probe; when it dries, reopen the gate and re-arm AUTO to clear the incident.", decision.severity)
             DecisionState.ARMED -> return Banner(Tone.WARN, "Armed — alerting now, auto-closes if water persists.", decision.severity)
-            DecisionState.MANUAL_OVERRIDE -> return Banner(Tone.WARN, "Operator override. The gate is in manual control, so the " +
+            DecisionState.MANUAL_OVERRIDE -> return Banner(Tone.WARN, "Manual override. The gate is in manual control, so the " +
                 "automatic close is suspended while water is present. Re-arm AUTO to resume automatic closing.")
-            DecisionState.RECOVERING -> return Banner(Tone.OK, "Probe dry — the gate stays closed until an operator reopens it.")
+            DecisionState.RECOVERING -> return Banner(Tone.OK, "Probe dry — the gate stays closed until the Home Owner reopens it.")
             DecisionState.RESET -> return Banner(Tone.OK, "Gate reopened — re-arm AUTO to clear the incident.")
             DecisionState.ALERT -> return Banner(Tone.WARN,
-                decision.detail?.takeIf { it.isNotBlank() } ?: "Vision alert — operator review recommended.", decision.severity)
+                decision.detail?.takeIf { it.isNotBlank() } ?: "Vision alert — review recommended.", decision.severity)
             else -> Unit
         }
         if (s.waterDetected && s.manual) return Banner(Tone.WARN, "Water detected. The automatic close is suspended because the " +
@@ -151,10 +151,10 @@ object ConsoleRules {
                 "Water is still on the probe, so the gate stays closed.",
                 "When the probe dries, press OPEN, then AUTO, to clear the incident.")
             DecisionState.RECOVERING -> return Explanation("The probe is dry again",
-                "The gate stays closed until an operator reopens it.", "Press OPEN, then AUTO, to clear the incident.")
+                "The gate stays closed until the Home Owner reopens it.", "Press OPEN, then AUTO, to clear the incident.")
             DecisionState.RESET -> return Explanation("The gate was reopened",
                 "The incident stays open until automatic control is re-armed.", "Press AUTO to clear the incident.")
-            DecisionState.MANUAL_OVERRIDE -> return Explanation("Operator override is active",
+            DecisionState.MANUAL_OVERRIDE -> return Explanation("Manual override is active",
                 "The gate is in manual control, so the automatic close is suspended" +
                     (if (s.waterDetected) " while water is still detected." else "."),
                 "Re-arm AUTO to resume automatic closing.")
@@ -198,7 +198,7 @@ object ConsoleRules {
         return when {
             !online(d, connected, now) || s == null -> "Device offline. Automatic close cannot run."
             s.sensorFault -> "Probe faulted. Automatic close is inhibited."
-            d.decision?.state == DecisionState.MANUAL_OVERRIDE -> "Operator override. Automatic close suspended."
+            d.decision?.state == DecisionState.MANUAL_OVERRIDE -> "Manual override. Automatic close suspended."
             d.decision?.state == DecisionState.CLOSED -> "Gate closed automatically. Awaiting probe recovery."
             d.decision?.state == DecisionState.RECOVERING -> "Probe dry. Reopen the gate and re-arm AUTO."
             d.decision?.state == DecisionState.RESET -> "Gate reopened. Re-arm AUTO to clear."
@@ -211,7 +211,7 @@ object ConsoleRules {
     /** Gate Control's contextual notes; several can apply at once. */
     fun gateHints(d: DeviceSnapshot, role: Role?, connected: Boolean, now: Long): List<String> = buildList {
         val s = d.status
-        if (role == Role.viewer) add("Viewer access. An operator or administrator can issue commands.")
+        if (role != Role.admin) add("Read-only access. Only the Home Owner can control the gate.")
         if (!online(d, connected, now)) add("Commands require a fresh device heartbeat and an active Firebase connection.")
         if (s?.waterDetected == true && s.manual) add("Water is detected, but the gate is in MANUAL mode so the automatic " +
             "close is suspended. Press AUTO to let the system close the gate.")
@@ -244,12 +244,12 @@ object ConsoleRules {
 
     private val DECISION_TYPES = setOf("DECISION_CHANGED", "ALERT_SENT", "SENSOR_VISION_DISAGREE",
         "INCIDENT_OPENED", "INCIDENT_CLOSED", "OPERATOR_OVERRIDE")
-    private val OPERATOR_TYPES = setOf("MANUAL_OPEN", "MANUAL_CLOSE", "MODE_CHANGED")
+    private val USER_TYPES = setOf("MANUAL_OPEN", "MANUAL_CLOSE", "MODE_CHANGED")
 
     fun source(type: String) = when {
         type.startsWith("VISION_") -> EventSource.VISION
         type in DECISION_TYPES -> EventSource.DECISION
-        type in OPERATOR_TYPES -> EventSource.OPERATOR
+        type in USER_TYPES -> EventSource.USER
         else -> EventSource.DEVICE
     }
 

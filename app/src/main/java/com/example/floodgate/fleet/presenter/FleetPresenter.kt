@@ -74,6 +74,9 @@ class FleetPresenter(
 
     fun retry() { stop(); start() }
 
+    /** Pull to refresh. A failed load starts over; a live one re-syncs its listeners without clearing what is shown. */
+    fun refresh() { if (state.error != null) retry() else { repository.reconnect(); tick() } }
+
     fun select(deviceId: String) {
         if (state.devices.none { it.id == deviceId }) return
         state = state.copy(selectedId = deviceId, feedback = null); render()
@@ -108,8 +111,37 @@ class FleetPresenter(
     fun addDevice(info: DeviceInfo, done: (String?) -> Unit) =
         repository.addDevice(info) { done(it?.let(::message)) }
 
-    fun setRole(uid: String, role: Role, done: (String?) -> Unit) =
-        repository.setRole(uid, role) { done(it?.let(::message)) }
+    /** "Add device to account". Returns null on success, else the message to show. */
+    fun linkDevice(deviceId: String, done: (String?) -> Unit) =
+        repository.linkDevice(deviceId.trim()) { result ->
+            done(when (result) {
+                LinkResult.Linked -> null
+                LinkResult.InvalidId -> "Use 3–40 lowercase letters, digits or underscores."
+                LinkResult.NotFound -> "No floodgate with that device ID exists."
+                LinkResult.Taken -> "This device is already linked to another account."
+                is LinkResult.Failed -> message(result.error)
+            })
+        }
+
+    fun unlinkDevice(deviceId: String, done: (String?) -> Unit) =
+        repository.unlinkDevice(deviceId) { done(it?.let(::message)) }
+
+    fun approveRequest(request: DeviceRequest, info: DeviceInfo, done: (String?) -> Unit) =
+        repository.approveRequest(request, info) { done(it?.let(::message)) }
+
+    fun addUser(email: String, password: String, done: (String?) -> Unit) =
+        repository.addUser(email.trim(), password) { result ->
+            done(when (result) {
+                is AddUserResult.Added -> null
+                AddUserResult.EmailInUse -> "An account with this email already exists. Link it by its user ID instead."
+                AddUserResult.WeakPassword -> "Use a password of at least 6 characters."
+                AddUserResult.InvalidEmail -> "Enter a valid email address."
+                is AddUserResult.Failed -> message(result.error)
+            })
+        }
+
+    fun linkUser(uid: String, done: (String?) -> Unit) =
+        repository.linkUser(uid) { done(it?.let(::message)) }
 
     fun revokeRole(uid: String, done: (String?) -> Unit) =
         repository.revokeRole(uid) { done(it?.let(::message)) }

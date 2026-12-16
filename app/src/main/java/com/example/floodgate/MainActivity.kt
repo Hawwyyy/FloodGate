@@ -1,6 +1,8 @@
 package com.example.floodgate
 
+import android.content.Intent
 import android.graphics.Color
+import com.example.floodgate.activity.ActivityDeepLink
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,7 +52,8 @@ import kotlin.math.roundToInt
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureEdgeToEdgeWindow(useDarkSystemIcons = false)
+        val fromNotification = ActivityDeepLink.handle(intent)
+        configureEdgeToEdgeWindow(useDarkSystemIcons = fromNotification)
 
         setContent {
             FloodGateTheme {
@@ -60,12 +63,19 @@ class MainActivity : ComponentActivity() {
                     onExit = ::finish,
                     onSplashVisibilityChanged = { isSplashVisible ->
                         configureEdgeToEdgeWindow(useDarkSystemIcons = !isSplashVisible)
-                    }
+                    },
+                    skipSplash = fromNotification
                 ) {
                     FloodGateAuthApp(onExit = ::finish, repository = repository)
                 }
             }
         }
+    }
+
+    // singleTop: a notification tapped while the app is open arrives here instead of stacking a second copy.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        ActivityDeepLink.handle(intent)
     }
 
     private fun configureEdgeToEdgeWindow(useDarkSystemIcons: Boolean) {

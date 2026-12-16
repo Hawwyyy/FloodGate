@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -57,6 +58,7 @@ data class ToneColors(val content: Color, val surface: Color, val border: Color)
  * Chip colours. Green and amber exist only here, in small chips. Red marks flood and incident states.
  * Everything else is neutral, so colour never competes with the primary blue.
  */
+@Composable @ReadOnlyComposable
 internal fun Tone.colors() = when (this) {
     Tone.OK -> ToneColors(FloodGateChipGreenText, FloodGateChipGreenFill, FloodGateChipGreenFill)
     Tone.WARN, Tone.MANUAL -> ToneColors(FloodGateChipAmberText, FloodGateChipAmberFill, FloodGateChipAmberFill)
@@ -65,6 +67,7 @@ internal fun Tone.colors() = when (this) {
 }
 
 /** Banner surfaces: red only for incidents; every other state is a neutral card with a status chip. */
+@Composable @ReadOnlyComposable
 internal fun Tone.bannerColors() = if (this == Tone.DANGER)
     ToneColors(FloodGateDangerStrong, FloodGateDangerSoft, FloodGateDangerBorder)
     else ToneColors(FloodGateNeutral900, FloodGateNeutral0, FloodGateNeutral200)
@@ -81,6 +84,7 @@ internal fun Tone.icon(): Int = when (this) {
 }
 
 /** Glyph colour for a status icon shown beside text. */
+@Composable @ReadOnlyComposable
 internal fun Tone.glyphColor(): Color = when (this) {
     Tone.OK -> FloodGateChipGreenText; Tone.WARN, Tone.MANUAL -> FloodGateChipAmberText
     Tone.DANGER -> FloodGateDanger; else -> FloodGateNeutral500

@@ -48,9 +48,11 @@ fun StartupFlow(
     ) -> Unit> = AvailableOnboardingPages,
     preferences: OnboardingPreferences = rememberOnboardingPreferences(),
     onSplashVisibilityChanged: (Boolean) -> Unit = {},
+    /** Opened from a notification while signed in: go straight to the app. */
+    skipSplash: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    var stage by rememberSaveable { mutableStateOf(StartupStage.SPLASH) }
+    var stage by rememberSaveable { mutableStateOf(if (skipSplash && isSignedIn) StartupStage.APP else StartupStage.SPLASH) }
     var pageIndex by rememberSaveable { mutableStateOf(0) }
     val currentIsSignedIn by rememberUpdatedState(isSignedIn)
 

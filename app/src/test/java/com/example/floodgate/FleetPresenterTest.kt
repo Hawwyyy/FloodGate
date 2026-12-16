@@ -19,7 +19,12 @@ class FleetPresenterTest {
         override fun saveConfig(deviceId: String, config: Config, complete: (FleetError?) -> Unit) = complete(FleetError.PERMISSION)
         override fun saveVisionConfig(deviceId: String, config: VisionConfig, complete: (FleetError?) -> Unit) = complete(null)
         override fun addDevice(info: DeviceInfo, complete: (FleetError?) -> Unit) = complete(null)
-        override fun setRole(uid: String, role: Role, complete: (FleetError?) -> Unit) = complete(null)
+        var link: LinkResult = LinkResult.Linked
+        override fun linkDevice(deviceId: String, complete: (LinkResult) -> Unit) = complete(link)
+        override fun unlinkDevice(deviceId: String, complete: (FleetError?) -> Unit) = complete(null)
+        override fun approveRequest(request: DeviceRequest, info: DeviceInfo, complete: (FleetError?) -> Unit) = complete(null)
+        override fun addUser(email: String, password: String, complete: (AddUserResult) -> Unit) = complete(AddUserResult.EmailInUse)
+        override fun linkUser(uid: String, complete: (FleetError?) -> Unit) = complete(null)
         override fun revokeRole(uid: String, complete: (FleetError?) -> Unit) = complete(null)
         override fun serverTime() = time
         override fun stop() {}
@@ -37,8 +42,8 @@ class FleetPresenterTest {
         return p to { last }
     }
 
-    @Test fun operatorSendBlocksDuplicatesUntilTheTransactionFinishes() {
-        val repo = Repo(data(Role.operator), now)
+    @Test fun homeOwnerSendBlocksDuplicatesUntilTheTransactionFinishes() {
+        val repo = Repo(data(Role.admin), now)
         val (p, state) = presenter(repo)
         assertTrue(p.send(Action.CLOSE))
         assertFalse(p.send(Action.OPEN))
@@ -64,8 +69,24 @@ class FleetPresenterTest {
         assertEquals(FleetPresenter.message(FleetError.PERMISSION), message)
     }
 
+    @Test fun linkOutcomesBecomePlainMessages() {
+        val repo = Repo(data(Role.admin), now)
+        val (p, _) = presenter(repo)
+        var message: String? = "unset"
+        p.linkDevice("floodgate_01") { message = it }
+        assertNull(message)
+        repo.link = LinkResult.Taken
+        p.linkDevice("floodgate_01") { message = it }
+        assertEquals("This device is already linked to another account.", message)
+        repo.link = LinkResult.NotFound
+        p.linkDevice("floodgate_99") { message = it }
+        assertEquals("No floodgate with that device ID exists.", message)
+        p.addUser("a@example.com", "secret1") { message = it }
+        assertTrue(message!!.startsWith("An account with this email already exists"))
+    }
+
     @Test fun newIncidentRaisesTheSignalOnce() {
-        val repo = Repo(data(Role.operator), now)
+        val repo = Repo(data(Role.admin), now)
         val (_, state) = presenter(repo)
         assertEquals(0, state().incidentSignal)
         val d = repo.data.devices[0].copy(decision = Decision(DecisionState.CONFIRMED, Severity.HIGH, "inc1"))

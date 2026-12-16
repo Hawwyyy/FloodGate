@@ -4,4 +4,6 @@
     <color name="white">#FFFFFFFF</color>
     <color name="floodgate_action">#FF3B82F6</color>
     <color name="floodgate_progress_inactive">#FFE2E8F0</color>
+    <!-- Launcher icon background: brand blue (FloodGatePrimaryStrong), solid, no transparency. -->
+    <color name="ic_launcher_background">#FF2563EB</color>
 </resources>

@@ -27,8 +27,10 @@ class KeyboardInsetsInstrumentedTest {
 
     @Test fun focusedSettingsFieldStaysAboveTheKeyboard() {
         ui.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(ui.activity.window, false) }
-        ui.setContent { FloodGateTheme { DashboardScreen("tester@example.com", {}, FakeFleetRepository(Role.admin)) } }
+        ui.setContent { FloodGateTheme { DashboardScreen("tester@example.com", {}, FakeFleetRepository(Role.admin),
+            TestActivity.repository(), askForNotifications = false) } }
         ui.onNodeWithText("Settings").performClick()
+        ui.onNodeWithTag("settings_advanced").performScrollTo().performClick()
         // The last text field on the screen: the worst case for being covered.
         val field = ui.onNodeWithTag("role_uid")
         field.performScrollTo().performClick()
@@ -44,7 +46,7 @@ class KeyboardInsetsInstrumentedTest {
         val windowTop = IntArray(2).also { decor.getLocationOnScreen(it) }[1]
         assertEquals("The window was panned instead of resized", 0, windowTop)
         assertTrue("Focused field is under the keyboard", field.fetchSemanticsNode().boundsInWindow.bottom <= keyboardTop)
-        // Typing must not cut the operator off from the field's result: Save stays reachable with the keyboard open.
+        // Typing must not cut the user off from the field's result: Save stays reachable with the keyboard open.
         val save = ui.onNodeWithTag("save_role").performScrollTo()
         ui.waitForIdle()
         assertTrue("Save role is under the keyboard", save.fetchSemanticsNode().boundsInWindow.bottom <= keyboardTop)
