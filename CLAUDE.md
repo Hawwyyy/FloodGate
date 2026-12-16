@@ -62,6 +62,7 @@ Status, telemetry, vision, decision, acknowledgements, alerts, events and bindin
 - All times use server time: `System.currentTimeMillis()` plus `.info/serverTimeOffset`.
 - Disk persistence is turned on in `FloodGateApplication`.
 - Roles: an account with no `userRoles` entry gets a block screen. Viewers have read-only access. Operators can also send commands. Admins can also edit config, visionConfig and deviceIndex, and manage roles.
+- Keyboard: the app is edge to edge and the manifest sets no `windowSoftInputMode`, so Android pans the window. `DashboardScreen` switches to adjust-resize while it is shown, applies `imePadding()` and hides the tab bar while typing; the auth screens still rely on the pan. `KeyboardInsetsInstrumentedTest` guards this.
 - In Compose 1.5, never `return@Column`, and never return early inside any inline layout lambda: it corrupts the slot table at runtime.
 - `connectedDebugAndroidTest` uninstalls the app afterwards. To keep test screenshots under `files/`, install both APKs and run `adb shell am instrument -w -e class <Test> com.example.floodgate.test/androidx.test.runner.AndroidJUnitRunner`.
 
@@ -92,7 +93,7 @@ Screens take repositories as parameters with Firebase defaults (e.g. `FloodGateA
 - All screens must work at 320×640dp and with 1.5× font scale; instrumented tests check this.
 - Tokens live in `ui/theme/`: `Color.kt` (primary `#3B82F6` for selection/indicators, `FloodGatePrimaryStrong` `#2563EB` for filled buttons and primary text because `#3B82F6` fails AA with white; slate neutral ramp; danger red only for flood/incident states; amber/green only inside chips), `Spacing.kt` (`FloodGateSpacing` 4dp grid, `FloodGateRadius` chip/input 8, card 12, sheet 16, `FloodGateSize`), `Type.kt` (12/14/16/20/28sp only). Screens never use raw hex or off-grid dp. Legacy names (`FloodGateAction`, `FloodGateNeutral400`, …) are aliases onto the new palette.
 - Status is never colour alone: use `ToneChip` / `StatusIcon` (icon + label). Empty, loading and error states use `StateMessage` and `SkeletonCard` from `fleet/view/FleetUi.kt`. Light theme only.
-- Vector drawables in `res/drawable/dashboard_*.xml` are generated from the Figma SVGs in `design-assets/` using `tools/ConvertDashboardSvg.java`.
+- Icons are Lucide only (`res/drawable/lucide_*.xml`, ISC licence in `assets/licenses/lucide.txt`), generated from `lucide-static` SVGs with `tools/lucide/svg2vector.py`. The `com.composables:icons-lucide` library needs Kotlin 2 and Compose 1.6+, so it is not used. Use icons only through `ui/components/AppIcons.kt`, which has one glyph per meaning, and `AppIcon`, which tints from `LocalContentColor`; set colour with `WithContentColor`. Sizes: 16dp inline with text, 20dp inside labelled buttons and the tab bar, 24dp for standalone, status and icon-only buttons (48dp target). The Google logo is the one multicolour brand asset. `tools/ConvertDashboardSvg.java` and the Figma SVGs in `design-assets/` belong to the retired dashboard drawables.
 - All auth forms share `AuthValidator.validateEmail`, which checks against the IANA TLD snapshot in `EmailTopLevelDomains.kt`.
 
 ## Further docs

@@ -45,6 +45,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.floodgate.R
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.theme.FloodGateNeutral900
+import com.example.floodgate.ui.theme.FloodGateSize
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.ui.theme.FloodGateAction
 import com.example.floodgate.ui.theme.FloodGateHeading
 import com.example.floodgate.ui.theme.FloodGateLink
@@ -121,11 +126,9 @@ fun SignInScreen(
                             ),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.left_arrow_icon),
-                            contentDescription = stringResource(R.string.navigate_back),
-                            modifier = Modifier.size(SignInDesign.IconSize)
-                        )
+                        WithContentColor(FloodGateNeutral900) {
+                            AppIcon(AppIcons.Back, stringResource(R.string.navigate_back), FloodGateSize.IconLarge)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(SignInDesign.BackToHeadingSpacing))
@@ -188,9 +191,9 @@ fun SignInScreen(
                             onDone = { submit() }
                         ),
                         trailingIcon = if (passwordVisible) {
-                            R.drawable.show_password
+                            AppIcons.ShowPassword
                         } else {
-                            R.drawable.hide_icon
+                            AppIcons.HidePassword
                         },
                         trailingIconDescription = stringResource(
                             if (passwordVisible) R.string.hide_password else R.string.show_password

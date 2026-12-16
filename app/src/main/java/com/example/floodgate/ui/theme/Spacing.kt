@@ -34,8 +34,13 @@ object FloodGateSize {
     val Hairline = 1.dp
     val TouchTarget = 48.dp
     val ButtonHeight = 48.dp
+    /** Gate commands are the primary and emergency actions, so they get the largest target (Fitts). */
+    val CommandHeight = 56.dp
+    /** Icons inline with text: chips, fact rows, hints. */
     val IconSmall = 16.dp
+    /** Icons inside buttons and the navigation bar. */
     val Icon = 20.dp
+    /** Standalone and status icons: icon buttons, banners, notices, empty states. */
     val IconLarge = 24.dp
     val ChartHeight = 120.dp
 }

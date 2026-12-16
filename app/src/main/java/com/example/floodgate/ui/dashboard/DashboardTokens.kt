@@ -19,7 +19,7 @@ internal object DashboardTokens {
     val CaptionGap = FloodGateSpacing.S4
     val CardRadius = FloodGateRadius.Card
     val Icon = FloodGateSize.Icon
-    val NavigationIcon = FloodGateSize.IconLarge
+    val NavigationIcon = FloodGateSize.Icon
     val TouchTarget = FloodGateSize.TouchTarget
     val CardVerticalPadding = FloodGateSpacing.S16
     val HeaderTopPadding = FloodGateSpacing.S24

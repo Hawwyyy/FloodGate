@@ -22,7 +22,9 @@ import com.example.floodgate.ui.dashboard.DashboardTokens
 import java.text.DateFormat
 import java.util.Date
 import com.example.floodgate.ui.theme.*
-import androidx.compose.material.icons.filled.Warning
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.fleet.view.pressScale
 import com.example.floodgate.fleet.view.rememberReducedMotion
 import androidx.compose.foundation.BorderStroke
@@ -97,7 +99,7 @@ fun ExternalLedCard(onAuthLost: () -> Unit, gate: GateDevice = GateDevice.Existi
         }
         state.error?.let {
             Row(horizontalArrangement = Arrangement.spacedBy(FloodGateSpacing.S8), verticalAlignment = Alignment.CenterVertically) {
-                Icon(androidx.compose.material.icons.Icons.Filled.Warning, null, Modifier.size(FloodGateSize.Icon), tint = FloodGateNeutral600)
+                WithContentColor(FloodGateNeutral600) { AppIcon(AppIcons.Error, null, FloodGateSize.IconSmall) }
                 Text(it, style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral900)
             }
             if (!state.sending) OutlinedButton(onClick = { presenter.stop(); presenter.start() },

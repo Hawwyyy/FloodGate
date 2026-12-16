@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -32,6 +30,9 @@ import com.example.floodgate.fleet.presenter.CameraState
 import com.example.floodgate.fleet.presenter.ConsoleRules
 import com.example.floodgate.fleet.presenter.FleetUiState
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 private const val ADC_MAX = 4095f
@@ -40,8 +41,9 @@ private const val ADC_MAX = 4095f
 @Composable
 internal fun DetailHeader(title: String, subtitle: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S4)) {
-        IconButton(onClick = onBack, modifier = Modifier.size(FloodGateSize.TouchTarget)) {
-            Icon(Icons.Filled.ArrowBack, "Back", tint = FloodGateNeutral900)
+        IconButton(onClick = onBack, modifier = Modifier.size(FloodGateSize.TouchTarget),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = FloodGateNeutral900)) {
+            AppIcon(AppIcons.Back, "Back", FloodGateSize.IconLarge)
         }
         Column {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = FloodGateNeutral900, modifier = Modifier.semantics { heading() })
@@ -59,7 +61,7 @@ fun WaterScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = Mo
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gap.S20).testTag("water_screen"),
         verticalArrangement = Arrangement.spacedBy(Gap.S16)) {
         DetailHeader("Water", d?.let { it.info.name ?: it.id } ?: "No floodgate", onBack)
-        if (d == null) StateMessage(Icons.Filled.Check, "No floodgates registered yet.", "Water readings appear once a floodgate is added.")
+        if (d == null) StateMessage(AppIcons.Empty, "No floodgates registered yet.", "Water readings appear once a floodgate is added.")
         else WaterBody(state, d, percentMode) { percentMode = it }
     }
 }
@@ -98,7 +100,7 @@ private fun UnitToggle(percent: Boolean, onChange: (Boolean) -> Unit) {
         listOf(false to "Raw ADC", true to "Percent").forEach { (value, label) ->
             FilterChip(selected = percent == value, onClick = { onChange(value) }, label = { Text(label, style = MaterialTheme.typography.labelLarge) },
                 shape = RoundedCornerShape(FloodGateRadius.Chip),
-                leadingIcon = if (percent == value) { { Icon(Icons.Filled.Check, null, Modifier.size(FloodGateSize.IconSmall)) } } else null,
+                leadingIcon = if (percent == value) { { AppIcon(AppIcons.Selected, null, FloodGateSize.IconSmall) } } else null,
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FloodGatePrimarySoft,
                     selectedLabelColor = FloodGatePrimaryStrong, selectedLeadingIconColor = FloodGatePrimaryStrong, labelColor = FloodGateNeutral600),
                 modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag(if (value) "unit_percent" else "unit_raw")
@@ -129,6 +131,9 @@ internal fun WaterChart(d: DeviceSnapshot, percentMode: Boolean, height: Dp) {
     val max = if (percentMode) 100f else ADC_MAX
     val threshold = if (percentMode) null else d.config?.thresholdRaw?.toFloat()
     val latest = points.lastOrNull()?.second
+    // The series draws in left to right, the direction time flows, once per floodgate. Live readings
+    // arriving afterwards extend the line without replaying it. The threshold is a reference, so it never animates.
+    val reveal = rememberReveal(d.id, rememberReducedMotion())
     val description = "Water history, ${points.size} readings. Latest ${latest?.let { if (percentMode) "%.1f percent".format(it) else "ADC ${it.toInt()}" } ?: "unknown"}." +
         (threshold?.let { " Dashed red line is the threshold, ADC ${it.toInt()}." } ?: "")
     Canvas(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(FloodGateRadius.Chip)).background(FloodGateNeutral50)
@@ -147,9 +152,11 @@ internal fun WaterChart(d: DeviceSnapshot, percentMode: Boolean, height: Dp) {
             val path = Path().apply { series.forEachIndexed { i, (t, v) -> if (i == 0) moveTo(x(t), y(v)) else lineTo(x(t), y(v)) } }
             drawPath(path, color, style = Stroke(width, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(14f, 10f)) else null))
         }
-        line(vision, FloodGateNeutral500, (Gap.S4 / 2).toPx(), true)
-        vision.forEach { (t, v) -> drawCircle(FloodGateNeutral500, (Gap.S4 / 2).toPx(), Offset(x(t), y(v))) }
-        line(points, FloodGatePrimary, (Gap.S4 / 2).toPx() * 1.25f, false)
+        clipRect(right = size.width * reveal.value) {
+            line(vision, FloodGateNeutral500, (Gap.S4 / 2).toPx(), true)
+            vision.forEach { (t, v) -> drawCircle(FloodGateNeutral500, (Gap.S4 / 2).toPx(), Offset(x(t), y(v))) }
+            line(points, FloodGatePrimary, (Gap.S4 / 2).toPx() * 1.25f, false)
+        }
     }
 }
 
@@ -164,8 +171,8 @@ fun CameraScreen(state: FleetUiState, onBack: () -> Unit, modifier: Modifier = M
         val v = d?.vision
         val camera = ConsoleRules.camera(v, state.now)
         if (d != null) ConnectionChips(state, d)
-        if (d == null) StateMessage(Icons.Filled.Check, "No floodgates registered yet.", "Camera observations appear once a floodgate is added.")
-        else if (v == null) StateMessage(Icons.Filled.Check, "No vision observations.", "The vision bridge hasn't reported for this floodgate yet.")
+        if (d == null) StateMessage(AppIcons.Empty, "No floodgates registered yet.", "Camera observations appear once a floodgate is added.")
+        else if (v == null) StateMessage(AppIcons.Empty, "No vision observations.", "The vision bridge hasn't reported for this floodgate yet.")
         else FleetCard(Modifier.testTag("camera_card")) {
             CardTitleRow("Latest observation") { ToneChip(camera.label(), camera.tone()) }
             if (camera == CameraState.STALE) Hint("Stale: no observation for more than 10 seconds. Values below are the last known.")

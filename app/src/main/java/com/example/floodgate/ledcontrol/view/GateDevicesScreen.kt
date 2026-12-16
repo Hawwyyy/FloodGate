@@ -12,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import com.example.floodgate.ui.theme.*
-import androidx.compose.material.icons.filled.Warning
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.floodgate.ledcontrol.model.*
@@ -51,7 +53,7 @@ fun GateDevicesScreen(onAuthLost: () -> Unit, modifier: Modifier = Modifier,
                 modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
                 Text("Add gate", color = FloodGatePrimaryStrong, style = MaterialTheme.typography.labelLarge) }
             if (loading) com.example.floodgate.fleet.view.SkeletonCard(lines = 2)
-            if (error) com.example.floodgate.fleet.view.StateMessage(androidx.compose.material.icons.Icons.Filled.Warning,
+            if (error) com.example.floodgate.fleet.view.StateMessage(AppIcons.Error,
                 "Can't load additional gates", "Check your connection and database permissions.", "Retry", { retry++ }, danger = true)
           }
         }

@@ -9,20 +9,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
-import com.example.floodgate.R
 import com.example.floodgate.fleet.model.*
 import com.example.floodgate.fleet.presenter.*
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 
@@ -37,25 +39,34 @@ fun HomeDashboard(
     onSelect: (String) -> Unit,
     onOpenSwitcher: () -> Unit,
     onOpenAlerts: () -> Unit,
-    onOpenWater: () -> Unit,
-    onOpenCamera: () -> Unit,
+    onOpenWater: (Rect?) -> Unit,
+    onOpenCamera: (Rect?) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDevices: () -> Unit = {}
+    onOpenDevices: () -> Unit = {},
+    focused: Boolean = false
 ) {
     val reduced = rememberReducedMotion()
     val selected = state.selected
     var confirm by remember { mutableStateOf<Action?>(null) }
+    val scroll = rememberScrollState()
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())
+    // A new incident brings the banner into view: the operator's attention goes to the top of Home,
+    // where the banner pulses once. No modal: the gate controls must stay one tap away.
+    LaunchedEffect(state.incidentSignal) {
+        if (state.incidentSignal > 0) { if (reduced) scroll.scrollTo(0) else scroll.animateScrollTo(0) }
+    }
+
+    // While a command is being confirmed (or the switcher is open), the page blurs behind the scrim.
+    Column(modifier.fillMaxSize().stagedBehind(confirm != null || focused, reduced).verticalScroll(scroll)
         .padding(horizontal = Gap.S20, vertical = Gap.S16).testTag("fleet_home"),
         verticalArrangement = Arrangement.spacedBy(Gap.S16)) {
         TopBar(state, selected, onOpenSwitcher, onOpenAlerts, reduced)
         when {
-            state.error != null && selected == null -> StateMessage(Icons.Filled.Warning, "Can't load your floodgates",
+            state.error != null && selected == null -> StateMessage(AppIcons.Error, "Can't load your floodgates",
                 state.error, "Retry", onRetry, danger = true, modifier = Modifier.testTag("home_error"))
             state.loading -> HomeSkeleton()
-            selected == null -> StateMessage(Icons.Filled.Add, "No floodgates registered yet.",
+            selected == null -> StateMessage(AppIcons.Empty, "No floodgates registered yet.",
                 "An administrator adds floodgates from the Floodgates tab.", "Open Floodgates", onOpenDevices,
                 modifier = Modifier.testTag("home_empty"))
             else -> {
@@ -95,8 +106,9 @@ private fun ConfirmCommandDialog(id: String, action: Action, onConfirm: () -> Un
         Action.AUTO -> Triple("Re-arm AUTO on $id?", "The decision service takes control again and can close the gate on confirmed water.", "Send AUTO")
     }
     AlertDialog(onDismissRequest = onDismiss, shape = RoundedCornerShape(FloodGateRadius.Sheet), containerColor = FloodGateNeutral0,
-        icon = { Icon(when (action) { Action.CLOSE -> Icons.Filled.Lock; Action.OPEN -> Icons.Filled.KeyboardArrowUp
-            Action.AUTO -> Icons.Filled.Refresh }, null, tint = FloodGateNeutral900) },
+        iconContentColor = FloodGateNeutral900,
+        icon = { AppIcon(when (action) { Action.CLOSE -> AppIcons.GateClosed; Action.OPEN -> AppIcons.GateOpen
+            Action.AUTO -> AppIcons.AutoMode }, null, FloodGateSize.IconLarge) },
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600) },
         confirmButton = {
@@ -130,14 +142,13 @@ private fun TopBar(state: FleetUiState, selected: DeviceSnapshot?, onSwitcher: (
                             style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600, maxLines = 1,
                             modifier = Modifier.testTag("switcher_position"))
                     }
-                    if (state.devices.size > 1) Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(FloodGateSize.IconLarge), tint = FloodGateNeutral900)
+                    if (state.devices.size > 1) WithContentColor(FloodGateNeutral900) { AppIcon(AppIcons.Expand, null, FloodGateSize.Icon) }
                 }
             }
             Box {
-                IconButton(onClick = onAlerts, modifier = Modifier.size(FloodGateSize.TouchTarget)) {
-                    Icon(painterResource(R.drawable.dashboard_notification),
-                        if (activeAlerts > 0) "Alerts, $activeAlerts active" else "Alerts",
-                        Modifier.size(FloodGateSize.IconLarge), tint = FloodGateNeutral900)
+                IconButton(onClick = onAlerts, modifier = Modifier.size(FloodGateSize.TouchTarget),
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = FloodGateNeutral900)) {
+                    AppIcon(AppIcons.Alerts, if (activeAlerts > 0) "Alerts, $activeAlerts active" else "Alerts", FloodGateSize.IconLarge)
                 }
                 if (activeAlerts > 0) Text("$activeAlerts", Modifier.align(Alignment.TopEnd)
                     .background(FloodGateDanger, RoundedCornerShape(FloodGateRadius.Chip))
@@ -195,7 +206,7 @@ private fun ElsewhereStrip(other: DeviceSnapshot, reduced: Boolean, onSwitch: ()
             .semantics { contentDescription = "Incident on $label. Switch to it." }) {
         Row(Modifier.heightIn(min = FloodGateSize.TouchTarget).padding(horizontal = Gap.S16, vertical = Gap.S12),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S12)) {
-            Icon(Icons.Filled.Warning, null, Modifier.size(FloodGateSize.Icon), tint = FloodGateDangerBorder)
+            WithContentColor(FloodGateDangerBorder) { AppIcon(AppIcons.Flood, null, FloodGateSize.IconLarge) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
                 Text(label, color = FloodGateNeutral0, style = MaterialTheme.typography.titleSmall)
                 Text(listOfNotNull(other.decision?.severity?.name, other.decision?.incidentId).joinToString(" · "),
@@ -208,15 +219,20 @@ private fun ElsewhereStrip(other: DeviceSnapshot, reduced: Boolean, onSwitch: ()
 
 @Composable
 private fun DeviceBody(state: FleetUiState, d: DeviceSnapshot, request: (Action) -> Unit,
-                       onOpenWater: () -> Unit, onOpenCamera: () -> Unit, reduced: Boolean) {
+                       onOpenWater: (Rect?) -> Unit, onOpenCamera: (Rect?) -> Unit, reduced: Boolean) {
+    val alerts = state.alertsFor(d.id)
+    // Alerts already showing when this floodgate came on screen appear at once; only new arrivals wipe in.
+    val known = remember(d.id) { alerts.map { it.key() }.toSet() }
     Column(verticalArrangement = Arrangement.spacedBy(Gap.S16)) {
-        ConsoleRules.banner(d, state.connected, state.now)?.let { StatusBanner(it) }
-        state.alertsFor(d.id).forEach { AlertNotice(it, state.now) }
+        ConsoleRules.banner(d, state.connected, state.now)?.let {
+            StatusBanner(it, pulse = d.decision?.incidentId?.takeIf { ConsoleRules.activeIncident(d) }, reduced = reduced)
+        }
+        alerts.forEach { a -> key(a.key()) { AlertNotice(a, state.now, reveal = a.key() !in known, reduced = reduced) } }
         ExplanationCard(ConsoleRules.explanation(d, state.connected, state.now))
         GateCard(state, d, request, reduced)
         SectionLabel("Conditions")
-        WaterSummary(state, d, onOpenWater)
-        VisionSummary(state, d, onOpenCamera)
+        WaterSummary(state, d, onOpenWater, reduced)
+        VisionSummary(state, d, onOpenCamera, reduced)
     }
 }
 
@@ -226,15 +242,18 @@ internal fun SectionLabel(text: String) {
         color = FloodGateNeutral600)
 }
 
+private fun Alert.key() = "$incidentId$timestamp"
+
 @Composable
-private fun StatusBanner(banner: Banner) {
+private fun StatusBanner(banner: Banner, pulse: String?, reduced: Boolean) {
     val c = banner.tone.bannerColors()
     val danger = banner.tone == Tone.DANGER
     Surface(color = c.surface, contentColor = c.content, shape = RoundedCornerShape(FloodGateRadius.Card),
         border = BorderStroke(FloodGateSize.Hairline, c.border),
-        modifier = Modifier.fillMaxWidth().testTag("state_banner").semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+        modifier = Modifier.fillMaxWidth().confirmPulse(pulse, reduced).testTag("state_banner")
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
         Row(Modifier.padding(Gap.S16), horizontalArrangement = Arrangement.spacedBy(Gap.S12), verticalAlignment = Alignment.Top) {
-            StatusIcon(banner.tone, FloodGateSize.IconLarge)
+            IconSwap(banner.tone, reduced) { StatusIcon(it, FloodGateSize.IconLarge) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S8)) {
                 Text(banner.text, style = MaterialTheme.typography.titleMedium,
                     color = FloodGateNeutral900, modifier = Modifier.testTag("banner_title"))
@@ -245,12 +264,15 @@ private fun StatusBanner(banner: Banner) {
     }
 }
 
+/** A new alert wipes down from its top edge, the way it reads, instead of popping in. */
 @Composable
-private fun AlertNotice(alert: Alert, now: Long) {
+private fun AlertNotice(alert: Alert, now: Long, reveal: Boolean, reduced: Boolean) {
+    val progress = rememberReveal(alert.key(), reduced || !reveal, Motion.ENTER_MS + Motion.EXIT_MS)
     Surface(color = FloodGateDangerSoft, shape = RoundedCornerShape(FloodGateRadius.Card),
-        border = BorderStroke(FloodGateSize.Hairline, FloodGateDangerBorder), modifier = Modifier.fillMaxWidth().testTag("active_alert")) {
+        border = BorderStroke(FloodGateSize.Hairline, FloodGateDangerBorder),
+        modifier = Modifier.fillMaxWidth().revealClip({ progress.value }, RevealFrom.TOP).testTag("active_alert")) {
         Row(Modifier.padding(Gap.S12), horizontalArrangement = Arrangement.spacedBy(Gap.S8), verticalAlignment = Alignment.Top) {
-            Icon(painterResource(R.drawable.dashboard_notification), null, Modifier.size(FloodGateSize.Icon), tint = FloodGateDangerStrong)
+            WithContentColor(FloodGateDangerStrong) { AppIcon(AppIcons.Alerts, null, FloodGateSize.IconLarge) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
                 Text("${alert.severity?.name ?: "UNKNOWN"} · ${alert.state} · ${ago(alert.timestamp, now)}",
                     style = MaterialTheme.typography.labelMedium, color = FloodGateDangerStrong)
@@ -308,8 +330,11 @@ private fun GateCard(state: FleetUiState, d: DeviceSnapshot, request: (Action) -
     val live = d.pending?.takeIf { ConsoleRules.pendingLive(d, state.now) }
     FleetCard(Modifier.testTag("gate_card")) {
         CardTitleRow("Gate control")
-        ValueWithNote(s?.gatePosition?.label() ?: "Unknown", if (online) "${s?.controlMode ?: "Unknown"} mode" else "last known",
-            valueTag = "gate_position")
+        // One pulse when the device applies a command: the physical result, confirmed where the eye already is.
+        Box(Modifier.confirmPulse(d.ack?.takeIf { it.result == "APPLIED" }?.commandId, reduced)) {
+            ValueWithNote(s?.gatePosition?.label() ?: "Unknown", if (online) "${s?.controlMode ?: "Unknown"} mode" else "last known",
+                valueTag = "gate_position")
+        }
         val buttons: @Composable (Modifier) -> Unit = { m ->
             Action.values().forEach { a ->
                 CommandButton(a, current = when (a) { Action.OPEN -> s?.gatePosition == Position.OPEN
@@ -361,25 +386,49 @@ private fun CommandButton(action: Action, current: Boolean, pending: Boolean, en
             containerColor = if (current) FloodGatePrimarySoft else FloodGateNeutral0, contentColor = FloodGateNeutral900,
             disabledContainerColor = if (current) FloodGatePrimarySoft else FloodGateNeutral0,
             disabledContentColor = if (current) FloodGatePrimaryStrong else FloodGateNeutral500),
-        modifier = modifier.heightIn(min = FloodGateSize.TouchTarget).pressScale(source, reduced)
+        modifier = modifier.heightIn(min = FloodGateSize.CommandHeight).pressScale(source, reduced)
             .testTag("gate_${action.name.lowercase()}")
             .semantics { selected = current; stateDescription = when { pending -> "Pending"; current -> "Current"
                 !enabled -> "Unavailable"; else -> "" } }) {
-        when {
-            pending -> { CircularProgressIndicator(Modifier.size(FloodGateSize.IconSmall), color = FloodGatePrimary, strokeWidth = Gap.S4 / 2)
-                Spacer(Modifier.width(Gap.S8)) }
-            current -> { Icon(Icons.Filled.Check, null, Modifier.size(FloodGateSize.IconSmall)); Spacer(Modifier.width(Gap.S4)) }
+        // Pending spinner → check (or → nothing) crossfades with a blur instead of snapping.
+        val glyph = when { pending -> ButtonGlyph.PENDING; current -> ButtonGlyph.CURRENT; else -> ButtonGlyph.NONE }
+        IconSwap(glyph, reduced) { g ->
+            when (g) {
+                ButtonGlyph.PENDING -> Row { CircularProgressIndicator(Modifier.size(FloodGateSize.IconSmall), color = FloodGatePrimary,
+                    strokeWidth = Gap.S4 / 2); Spacer(Modifier.width(Gap.S8)) }
+                ButtonGlyph.CURRENT -> Row { AppIcon(AppIcons.Selected, null, FloodGateSize.Icon); Spacer(Modifier.width(Gap.S4)) }
+                ButtonGlyph.NONE -> Unit
+            }
         }
         Text(action.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
+private enum class ButtonGlyph { PENDING, CURRENT, NONE }
+
+/**
+ * The whole summary card is the target (Fitts): tapping anywhere on it, or on Details, expands this card
+ * into the detail screen. Its bounds are reported so the expansion starts exactly here.
+ */
 @Composable
-private fun WaterSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: () -> Unit) {
+private fun ExpandableCard(tag: String, reduced: Boolean, onOpen: (Rect?) -> Unit,
+                           content: @Composable ColumnScope.(open: () -> Unit) -> Unit) {
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    val source = remember { MutableInteractionSource() }
+    val open = { onOpen(bounds) }
+    Surface(onClick = open, interactionSource = source, color = FloodGateNeutral0, shape = RoundedCornerShape(FloodGateRadius.Card),
+        border = BorderStroke(FloodGateSize.Hairline, FloodGateNeutral200),
+        modifier = Modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInRoot() }.pressScale(source, reduced).testTag(tag)) {
+        Column(Modifier.padding(Gap.S16), verticalArrangement = Arrangement.spacedBy(Gap.S12)) { content(open) }
+    }
+}
+
+@Composable
+private fun WaterSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: (Rect?) -> Unit, reduced: Boolean) {
     val s = d.status
     val online = state.online(d)
-    FleetCard(Modifier.testTag("water_card")) {
-        CardTitleRow("Water") { DetailsButton("Water details", onOpen, "open_water") }
+    ExpandableCard("water_card", reduced, onOpen) { open ->
+        CardTitleRow("Water") { DetailsButton("Water details", open, "open_water") }
         ValueWithNote(percent(d.latest?.percentage ?: s?.waterLevelPercent), if (online) "water level" else "last known",
             style = MaterialTheme.typography.titleLarge)
         FactRow("Detection", ConsoleRules.water(s), tone = when { s?.sensorFault == true -> Tone.DANGER
@@ -389,17 +438,16 @@ private fun WaterSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: () -> U
     }
 }
 
+/** Hick: the summary keeps what decides an action. Observation age and confidence live in Camera details. */
 @Composable
-private fun VisionSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: () -> Unit) {
+private fun VisionSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: (Rect?) -> Unit, reduced: Boolean) {
     val v = d.vision
     val camera = ConsoleRules.camera(v, state.now)
-    FleetCard(Modifier.testTag("vision_card")) {
-        CardTitleRow("Camera and decision") { DetailsButton("Camera details", onOpen, "open_camera") }
+    ExpandableCard("vision_card", reduced, onOpen) { open ->
+        CardTitleRow("Camera and decision") { DetailsButton("Camera details", open, "open_camera") }
         FactRow("Camera", camera.label(), tone = camera.tone())
-        FactRow("Observation age", if (v == null || v.observedAt <= 0) "—" else ago(v.observedAt, state.now))
         FactRow("Vision level", percent(v?.cvLevel))
         FactRow("Vision severity", v?.severity?.name ?: "—", tone = v?.severity?.tone())
-        FactRow("Confidence", v?.conf?.let { "%.2f".format(it) } ?: "—")
         FactRow("Agreement", ConsoleRules.agreement(d, state.now))
         Divider(color = FloodGateNeutral200)
         FactRow("Decision state", d.decision?.state?.name ?: "—", tag = "decision_state")
@@ -411,9 +459,9 @@ private fun VisionSummary(state: FleetUiState, d: DeviceSnapshot, onOpen: () -> 
 @Composable
 internal fun DetailsButton(description: String, onClick: () -> Unit, tag: String) {
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag(tag)
-        .semantics { contentDescription = description }) {
-        Text("Details", style = MaterialTheme.typography.labelLarge, color = FloodGatePrimaryStrong)
-        Icon(Icons.Filled.KeyboardArrowRight, null, Modifier.size(FloodGateSize.Icon), tint = FloodGatePrimaryStrong)
+        .semantics { contentDescription = description }, colors = ButtonDefaults.textButtonColors(contentColor = FloodGatePrimaryStrong)) {
+        Text("Details", style = MaterialTheme.typography.labelLarge)
+        AppIcon(AppIcons.Forward, null, FloodGateSize.Icon)
     }
 }
 
@@ -437,7 +485,7 @@ internal fun ErrorNotice(message: String, onRetry: () -> Unit) {
         border = BorderStroke(FloodGateSize.Hairline, FloodGateNeutral200), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = Gap.S16, end = Gap.S4, top = Gap.S4, bottom = Gap.S4),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S8)) {
-            Icon(Icons.Filled.Warning, null, Modifier.size(FloodGateSize.Icon), tint = FloodGateNeutral600)
+            WithContentColor(FloodGateNeutral600) { AppIcon(AppIcons.Error, null, FloodGateSize.IconLarge) }
             Text(message, Modifier.weight(1f), color = FloodGateNeutral900, style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget)) {
                 Text("Retry", style = MaterialTheme.typography.labelLarge, color = FloodGatePrimaryStrong)

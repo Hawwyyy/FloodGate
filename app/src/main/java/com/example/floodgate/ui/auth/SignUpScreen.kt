@@ -45,7 +45,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.floodgate.R
-import androidx.compose.material.icons.filled.Check
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.example.floodgate.ui.components.FloodGateBrandDimensions
 import com.example.floodgate.ui.components.FloodGateBrandName
@@ -139,11 +141,9 @@ fun SignUpScreen(
                             ),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.left_arrow_icon),
-                            contentDescription = stringResource(R.string.navigate_back),
-                            modifier = Modifier.size(AuthControlDimensions.IconSize)
-                        )
+                        WithContentColor(FloodGateNeutral900) {
+                            AppIcon(AppIcons.Back, stringResource(R.string.navigate_back), FloodGateSize.IconLarge)
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(SignUpDesign.BackToBrandSpacing))
@@ -328,9 +328,9 @@ private fun SignUpCard(
                 imeAction = ImeAction.Next
             ),
             trailingIcon = if (passwordVisible) {
-                R.drawable.show_password
+                AppIcons.ShowPassword
             } else {
-                R.drawable.hide_icon
+                AppIcons.HidePassword
             },
             trailingIconDescription = stringResource(
                 if (passwordVisible) R.string.hide_password else R.string.show_password
@@ -357,9 +357,9 @@ private fun SignUpCard(
             ),
             keyboardActions = KeyboardActions(onDone = { onSignUpClick() }),
             trailingIcon = if (confirmPasswordVisible) {
-                R.drawable.show_password
+                AppIcons.ShowPassword
             } else {
-                R.drawable.hide_icon
+                AppIcons.HidePassword
             },
             trailingIconDescription = stringResource(
                 if (confirmPasswordVisible) R.string.hide_password else R.string.show_password
@@ -463,8 +463,7 @@ private fun RolePicker(role: String, onChange: (String) -> Unit, enabled: Boolea
                 androidx.compose.material3.FilterChip(selected = role == value, onClick = { onChange(value) }, enabled = enabled,
                     label = { Text(stringResource(label), style = MaterialTheme.typography.labelLarge) },
                     shape = RoundedCornerShape(FloodGateRadius.Chip),
-                    leadingIcon = if (role == value) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Check, null,
-                        Modifier.size(FloodGateSize.IconSmall)) } } else null,
+                    leadingIcon = if (role == value) { { AppIcon(AppIcons.Selected, null, FloodGateSize.IconSmall) } } else null,
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = FloodGatePrimarySoft,
                         selectedLabelColor = FloodGatePrimaryStrong, selectedLeadingIconColor = FloodGatePrimaryStrong),
                     modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("role_$value"))

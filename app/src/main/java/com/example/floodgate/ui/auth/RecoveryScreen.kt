@@ -32,6 +32,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.floodgate.R
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -99,8 +102,9 @@ internal fun RecoveryScreen(
                     .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Image(painterResource(R.drawable.left_arrow_icon), stringResource(R.string.navigate_back),
-                    Modifier.size(AuthControlDimensions.IconSize))
+                WithContentColor(FloodGateNeutral900) {
+                    AppIcon(AppIcons.Back, stringResource(R.string.navigate_back), FloodGateSize.IconLarge)
+                }
             }
         }
     }
@@ -137,7 +141,7 @@ private fun CheckEmailContent(
 ) {
     Box(Modifier.size(RecoveryDesign.CircleSize).background(RecoveryDesign.EmailCircle, CircleShape),
         contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.recovery_email), null, Modifier.size(RecoveryDesign.IconSize))
+        WithContentColor(FloodGatePrimaryStrong) { AppIcon(AppIcons.Email, null, FloodGateSize.IconLarge) }
     }
     Spacer(Modifier.height(RecoveryDesign.SectionGap))
     RecoveryHeader(stringResource(R.string.reset_check_heading),

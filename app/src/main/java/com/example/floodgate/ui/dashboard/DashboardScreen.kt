@@ -1,5 +1,9 @@
 package com.example.floodgate.ui.dashboard
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
@@ -25,6 +29,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import com.example.floodgate.R
 import com.example.floodgate.ui.auth.AuthButton
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.fleet.model.FirebaseFleetRepository
 import com.example.floodgate.fleet.model.FleetRepository
 import com.example.floodgate.fleet.view.FleetDashboard
@@ -65,11 +73,41 @@ private fun DashboardContent(onSignOutClick: () -> Unit, fleetRepository: FleetR
     val repository = fleetRepository ?: remember { FirebaseFleetRepository() }
     var tabName by rememberSaveable { mutableStateOf(FleetTab.HOME.name) }
     val tab = FleetTab.valueOf(tabName)
+    ResizeForKeyboard()
+    // While the keyboard is up, the console ends at the keyboard's top edge, so the field being typed in, its
+    // validation message and its Save button can all be scrolled to. The tab bar steps aside to leave room.
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
     Column(Modifier.fillMaxSize().background(FloodGateDashboardBackground)
-        .statusBarsPadding().navigationBarsPadding().testTag("dashboard")) {
+        .statusBarsPadding().navigationBarsPadding().imePadding().testTag("dashboard")) {
         FleetDashboard(tab, { tabName = it.name }, repository, onSignOutClick, Modifier.weight(1f))
-        DashboardNavigation(tab) { tabName = it.name }
+        if (!typing) DashboardNavigation(tab) { tabName = it.name }
     }
+}
+
+/**
+ * The app draws edge to edge, and with the default soft-input mode Android pans the whole window to show a
+ * focused field: everything below the field (validation text, Save) is then hidden and can't be scrolled to.
+ * Resize mode stops the pan and hands the keyboard inset to Compose, which [imePadding] applies.
+ * Scoped to the dashboard and restored on exit, so the sign-in screens keep their current behaviour.
+ */
+@Composable
+private fun ResizeForKeyboard() {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val window = context.findActivity()?.window
+        val previous = window?.attributes?.softInputMode
+        @Suppress("DEPRECATION")
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { if (window != null && previous != null) window.setSoftInputMode(previous) }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -119,9 +157,10 @@ private fun MetricCard(modifier: Modifier, @DrawableRes icon: Int, @StringRes ti
         verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DashboardTokens.SmallGap)) {
-            DashboardIcon(icon)
-            Text(stringResource(title), style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium, color = FloodGateNeutralDefault)
+            WithContentColor(FloodGateNeutralDefault) {
+                AppIcon(icon, null, FloodGateSize.IconSmall)
+                Text(stringResource(title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            }
         }
         Spacer(Modifier.height(DashboardTokens.SectionGap))
         content()
@@ -130,7 +169,7 @@ private fun MetricCard(modifier: Modifier, @DrawableRes icon: Int, @StringRes ti
 
 @Composable
 internal fun WaterLevelCard(modifier: Modifier) {
-    MetricCard(modifier, R.drawable.dashboard_water, R.string.dashboard_water_level) {
+    MetricCard(modifier, AppIcons.WaterLevel, R.string.dashboard_water_level) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.dashboard_water_reading), style = MaterialTheme.typography.bodyMedium,
@@ -139,9 +178,10 @@ internal fun WaterLevelCard(modifier: Modifier) {
                 .padding(horizontal = DashboardTokens.SmallGap, vertical = DashboardTokens.CaptionGap),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DashboardTokens.SmallGap)) {
-                DashboardIcon(R.drawable.dashboard_warning, Modifier.size(FloodGateSize.IconSmall))
-                Text(stringResource(R.string.dashboard_critical), style = captionStyle(),
-                    fontWeight = FontWeight.Medium, color = DashboardTokens.Error)
+                WithContentColor(DashboardTokens.Error) {
+                    AppIcon(AppIcons.Danger, null, FloodGateSize.IconSmall)
+                    Text(stringResource(R.string.dashboard_critical), style = captionStyle(), fontWeight = FontWeight.Medium)
+                }
             }
         }
         Spacer(Modifier.height(DashboardTokens.SmallGap))
@@ -151,13 +191,10 @@ internal fun WaterLevelCard(modifier: Modifier) {
 
 @Composable
 internal fun SystemStatusCard(modifier: Modifier) {
-    MetricCard(modifier, R.drawable.dashboard_settings, R.string.dashboard_system_status) {
+    MetricCard(modifier, AppIcons.SystemStatus, R.string.dashboard_system_status) {
         Row(Modifier.heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DashboardTokens.SmallGap)) {
-            Box(Modifier.size(FloodGateSize.IconSmall).background(DashboardTokens.SuccessSurface, CircleShape),
-                contentAlignment = Alignment.Center) {
-                DashboardIcon(R.drawable.dashboard_online, Modifier.requiredSize(FloodGateSize.IconLarge))
-            }
+            WithContentColor(FloodGateChipGreenText) { AppIcon(AppIcons.Online, null, FloodGateSize.IconSmall) }
             Text(stringResource(R.string.dashboard_online), style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium, color = FloodGateHeading)
         }
@@ -178,11 +215,11 @@ private fun DashboardNavigation(selected: FleetTab, onSelect: (FleetTab) -> Unit
             .padding(horizontal = FloodGateSpacing.S12, vertical = FloodGateSpacing.S8),
             horizontalArrangement = if (scrollTabs) Arrangement.spacedBy(FloodGateSpacing.S24) else Arrangement.Start) {
             val itemModifier = if (scrollTabs) Modifier.widthIn(min = FloodGateSize.TouchTarget) else Modifier.weight(1f)
-            NavigationItem(R.drawable.dashboard_home, R.string.dashboard_home, itemModifier, selected == FleetTab.HOME) { onSelect(FleetTab.HOME) }
-            NavigationItem(R.drawable.dashboard_device, R.string.dashboard_devices, itemModifier, selected == FleetTab.DEVICES) { onSelect(FleetTab.DEVICES) }
-            NavigationItem(R.drawable.dashboard_notification, R.string.dashboard_activity,
+            NavigationItem(AppIcons.Home, R.string.dashboard_home, itemModifier, selected == FleetTab.HOME) { onSelect(FleetTab.HOME) }
+            NavigationItem(AppIcons.Floodgates, R.string.dashboard_devices, itemModifier, selected == FleetTab.DEVICES) { onSelect(FleetTab.DEVICES) }
+            NavigationItem(AppIcons.Alerts, R.string.dashboard_activity,
                 itemModifier, selected == FleetTab.ALERTS) { onSelect(FleetTab.ALERTS) }
-            NavigationItem(R.drawable.dashboard_settings, R.string.dashboard_settings, itemModifier, selected == FleetTab.SETTINGS) { onSelect(FleetTab.SETTINGS) }
+            NavigationItem(AppIcons.Settings, R.string.dashboard_settings, itemModifier, selected == FleetTab.SETTINGS) { onSelect(FleetTab.SETTINGS) }
         }
     }
 }
@@ -199,19 +236,15 @@ private fun NavigationItem(@DrawableRes icon: Int, @StringRes label: Int, modifi
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.background(pill, RoundedCornerShape(FloodGateRadius.Sheet))
             .padding(horizontal = FloodGateSpacing.S16, vertical = FloodGateSpacing.S4)) {
-            Image(painterResource(icon), null, Modifier.size(DashboardTokens.NavigationIcon),
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (isSelected) FloodGatePrimaryStrong else FloodGateNeutral600))
+            WithContentColor(if (isSelected) FloodGatePrimaryStrong else FloodGateNeutral600) {
+                AppIcon(icon, null, DashboardTokens.NavigationIcon)
+            }
         }
         Spacer(Modifier.height(FloodGateSpacing.S4))
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (isSelected) FloodGatePrimaryStrong else FloodGateNeutral600, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-}
-
-@Composable
-private fun DashboardIcon(@DrawableRes icon: Int, modifier: Modifier = Modifier.size(DashboardTokens.Icon)) {
-    Image(painterResource(icon), contentDescription = null, modifier = modifier)
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.example.floodgate.fleet.view
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7,10 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +21,9 @@ import androidx.compose.ui.semantics.semantics
 import com.example.floodgate.fleet.model.*
 import com.example.floodgate.fleet.presenter.*
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 
@@ -44,11 +44,11 @@ fun FloodgatesScreen(state: FleetUiState, onOpen: (String) -> Unit, onAdd: () ->
         }
         when {
             state.error != null && state.devices.isEmpty() -> item {
-                StateMessage(Icons.Filled.Warning, "Can't load floodgates", state.error, "Retry", onRetry, danger = true)
+                StateMessage(AppIcons.Error, "Can't load floodgates", state.error, "Retry", onRetry, danger = true)
             }
             state.loading -> items(3) { SkeletonCard(lines = 3) }
             state.devices.isEmpty() -> item {
-                StateMessage(Icons.Filled.Add, "No floodgates registered yet.",
+                StateMessage(AppIcons.Empty, "No floodgates registered yet.",
                     if (state.isAdmin) "Add the first floodgate with its device id." else "An administrator registers floodgates.",
                     if (state.isAdmin) "Add floodgate" else null, onAdd.takeIf { state.isAdmin })
             }
@@ -80,14 +80,16 @@ private fun DeviceCard(state: FleetUiState, d: DeviceSnapshot, viewing: Boolean,
                         style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
                 }
                 FlowRowCompat(Modifier.widthIn(max = Gap.S48 * 3)) {
-                    if (incident) ToneChip("Incident", Tone.DANGER, modifier = Modifier.testTag("incident_${d.id}"))
+                    if (incident) ToneChip("Incident", Tone.DANGER, icon = AppIcons.Flood, modifier = Modifier.testTag("incident_${d.id}"))
                     ToneChip(if (online) "Online" else "Offline", if (online) Tone.OK else Tone.NEUTRAL)
                 }
             }
             val camera = ConsoleRules.camera(d.vision, state.now)
             val stats: @Composable (Modifier) -> Unit = { m ->
-                Stat("Gate", (s?.gatePosition?.label() ?: "Unknown") + (if (online) "" else "?"), if (online) Tone.OK else Tone.NEUTRAL, m)
-                Stat("Mode", s?.controlMode ?: "Unknown", if (s?.manual == true) Tone.MANUAL else Tone.NEUTRAL, m)
+                Stat("Gate", (s?.gatePosition?.label() ?: "Unknown") + (if (online) "" else "?"), if (online) Tone.OK else Tone.NEUTRAL, m,
+                    when (s?.gatePosition) { Position.OPEN -> AppIcons.GateOpen; Position.CLOSED -> AppIcons.GateClosed; else -> AppIcons.Inactive })
+                Stat("Mode", s?.controlMode ?: "Unknown", if (s?.manual == true) Tone.MANUAL else Tone.NEUTRAL, m,
+                    when { s?.manual == true -> AppIcons.Manual; s?.controlMode == "AUTO" -> AppIcons.AutoMode; else -> AppIcons.Inactive })
                 Stat("Water", ConsoleRules.water(s), when { s?.sensorFault == true -> Tone.DANGER; s?.waterDetected == true -> Tone.WARN
                     s == null -> Tone.NEUTRAL; else -> Tone.OK }, m)
                 Stat("Camera", camera.label(), camera.tone(), m)
@@ -107,12 +109,12 @@ private fun DeviceCard(state: FleetUiState, d: DeviceSnapshot, viewing: Boolean,
 }
 
 @Composable
-private fun Stat(label: String, value: String, tone: Tone, modifier: Modifier) {
+private fun Stat(label: String, value: String, tone: Tone, modifier: Modifier, @DrawableRes icon: Int = tone.icon()) {
     Column(modifier.background(FloodGateNeutral50, RoundedCornerShape(FloodGateRadius.Chip)).padding(Gap.S8),
         verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = FloodGateNeutral600)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S4)) {
-            StatusIcon(tone)
+            StatusIcon(tone, icon = icon)
             Text(value, style = MaterialTheme.typography.titleSmall, color = FloodGateNeutral900, maxLines = 2)
         }
     }
@@ -121,14 +123,15 @@ private fun Stat(label: String, value: String, tone: Tone, modifier: Modifier) {
 @Composable
 private fun AddCard(onAdd: () -> Unit, reduced: Boolean) {
     val source = remember { MutableInteractionSource() }
-    Surface(onClick = onAdd, interactionSource = source, color = Color.Transparent, shape = RoundedCornerShape(FloodGateRadius.Card),
+    Surface(onClick = onAdd, interactionSource = source, color = Color.Transparent, contentColor = FloodGatePrimaryStrong,
+        shape = RoundedCornerShape(FloodGateRadius.Card),
         border = BorderStroke(FloodGateSize.Hairline, FloodGateNeutral450),
         modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.TouchTarget + Gap.S16).pressScale(source, reduced)
             .testTag("add_floodgate").semantics { contentDescription = "Add floodgate" }) {
         Row(Modifier.padding(Gap.S16), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Icon(Icons.Filled.Add, null, tint = FloodGatePrimaryStrong)
+            AppIcon(AppIcons.Add, null, FloodGateSize.Icon)
             Spacer(Modifier.width(Gap.S8))
-            Text("Add floodgate", color = FloodGatePrimaryStrong, style = MaterialTheme.typography.labelLarge)
+            Text("Add floodgate", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -155,13 +158,14 @@ fun DeviceSwitcherSheet(state: FleetUiState, onSelect: (String) -> Unit, onManag
                     modifier = Modifier.fillMaxWidth().pressScale(source, reduced).testTag("switch_${d.id}").semantics { this.selected = selected }) {
                     Row(Modifier.heightIn(min = FloodGateSize.TouchTarget + Gap.S8).padding(horizontal = Gap.S12, vertical = Gap.S8),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S12)) {
-                        StatusIcon(if (ConsoleRules.activeIncident(d)) Tone.DANGER else if (online) Tone.OK else Tone.NEUTRAL, FloodGateSize.Icon)
+                        StatusIcon(if (ConsoleRules.activeIncident(d)) Tone.DANGER else if (online) Tone.OK else Tone.NEUTRAL, FloodGateSize.IconLarge,
+                            if (ConsoleRules.activeIncident(d)) AppIcons.Flood else (if (online) Tone.OK else Tone.NEUTRAL).icon())
                         Column(Modifier.weight(1f)) {
                             Text(d.info.name ?: d.id, style = MaterialTheme.typography.titleSmall, color = FloodGateNeutral900)
                             Text(listOfNotNull(d.info.location, if (online) "Online" else "Offline", d.decision?.state?.name).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
                         }
-                        if (selected) Icon(Icons.Filled.Check, "Viewing", tint = FloodGatePrimary)
+                        if (selected) WithContentColor(FloodGatePrimary) { AppIcon(AppIcons.Selected, "Viewing", FloodGateSize.IconLarge) }
                     }
                 }
             }

@@ -145,7 +145,9 @@ class FleetDashboardInstrumentedTest {
         ui.onNodeWithText("Device events").assertExists()
         ui.onNodeWithTag("event_source_Operator").performClick()
         ui.onNodeWithText("MANUAL_OPEN").assertExists()
-        ui.onNodeWithText("INCIDENT_OPENED").assertDoesNotExist()
+        // Compose 1.5 keeps a recycled lazy row in the semantics tree, so check visibility, not existence.
+        val hidden = ui.onAllNodesWithText("INCIDENT_OPENED")
+        hidden.fetchSemanticsNodes().indices.forEach { hidden[it].assertIsNotDisplayed() }
         shot("events")
     }
 

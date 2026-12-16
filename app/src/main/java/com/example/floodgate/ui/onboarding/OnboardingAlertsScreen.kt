@@ -21,6 +21,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.floodgate.R
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.ui.theme.*
 
 @Composable
@@ -39,13 +42,13 @@ fun OnboardingAlertsScreen(
             modifier = Modifier.align(Alignment.TopCenter)
                 .offset(y = (OnboardingDesign.HeaderTop * scale).dp)
         )
-        AlertPreviewCard(R.drawable.onboarding_alert_warning, R.string.onboarding_flood_alert,
+        AlertPreviewCard(AppIcons.Flood, FloodGateDanger, R.string.onboarding_flood_alert,
             R.string.onboarding_flood_alert_description, scale,
             Modifier.offset(x = (16f * scale).dp, y = (322f * scale).dp))
-        AlertPreviewCard(R.drawable.onboarding_alert_shield, R.string.onboarding_barrier_deploying,
+        AlertPreviewCard(AppIcons.Barrier, FloodGatePrimaryStrong, R.string.onboarding_barrier_deploying,
             R.string.onboarding_barrier_deploying_description, scale,
             Modifier.offset(x = (115f * scale).dp, y = (420f * scale).dp))
-        AlertPreviewCard(R.drawable.onboarding_alert_check, R.string.onboarding_barrier_secured,
+        AlertPreviewCard(AppIcons.Ok, FloodGateChipGreenText, R.string.onboarding_barrier_secured,
             R.string.onboarding_barrier_secured_description, scale,
             Modifier.offset(x = (16f * scale).dp, y = (518f * scale).dp))
         OnboardingProgress(2, onPageSelected, scale,
@@ -58,6 +61,7 @@ fun OnboardingAlertsScreen(
 @Composable
 private fun AlertPreviewCard(
     @DrawableRes icon: Int,
+    iconColor: Color,
     title: Int,
     description: Int,
     scale: Float,
@@ -81,7 +85,7 @@ private fun AlertPreviewCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((10f * scale).dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy((8f * scale).dp)) {
-                    Image(painterResource(icon), null, Modifier.size((20f * scale).dp))
+                    WithContentColor(iconColor) { AppIcon(icon, null, (16f * scale).dp) }
                     Text(stringResource(title), color = FloodGateHeading,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = (16f * scale).sp, lineHeight = (20f * scale).sp),

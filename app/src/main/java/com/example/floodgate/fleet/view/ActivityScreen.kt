@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
@@ -24,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import com.example.floodgate.fleet.model.*
 import com.example.floodgate.fleet.presenter.*
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 private const val ALL = "All"
@@ -64,8 +65,8 @@ private fun Filters(options: List<String>, selected: String, tagPrefix: String, 
             FilterChip(selected = f == selected, onClick = { onSelect(f) }, label = { Text(f, style = MaterialTheme.typography.labelLarge) },
                 shape = RoundedCornerShape(FloodGateRadius.Chip),
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = FloodGatePrimarySoft,
-                    selectedLabelColor = FloodGatePrimaryStrong, labelColor = FloodGateNeutral600),
-                leadingIcon = if (f == selected) { { Icon(Icons.Filled.Check, null, Modifier.size(FloodGateSize.IconSmall), tint = FloodGatePrimaryStrong) } } else null,
+                    selectedLabelColor = FloodGatePrimaryStrong, selectedLeadingIconColor = FloodGatePrimaryStrong, labelColor = FloodGateNeutral600),
+                leadingIcon = if (f == selected) { { AppIcon(AppIcons.Selected, null, FloodGateSize.IconSmall) } } else null,
                 modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("${tagPrefix}_$f").semantics { this.selected = f == selected })
         }
     }
@@ -79,9 +80,9 @@ private fun AlertsList(state: FleetUiState, device: String, devices: List<String
         item { Filters(devices, device, "alert_device", onDevice) }
         val error = state.data.alertsError
         when {
-            error != null -> item { StateMessage(Icons.Filled.Warning, "Can't load alerts", FleetPresenter.message(error), "Retry", onRetry, danger = true) }
+            error != null -> item { StateMessage(AppIcons.Error, "Can't load alerts", FleetPresenter.message(error), "Retry", onRetry, danger = true) }
             !state.data.alertsLoaded -> items(3) { SkeletonCard(lines = 2) }
-            alerts.isEmpty() -> item { StateMessage(Icons.Filled.CheckCircle, "No alerts.",
+            alerts.isEmpty() -> item { StateMessage(AppIcons.Ok, "No alerts.",
                 if (device == ALL) "Alerts from the decision service appear here." else "Nothing for $device.",
                 if (device != ALL) "Show all floodgates" else null, { onDevice(ALL) }) }
             else -> items(alerts, key = { "${it.incidentId}${it.timestamp}" }) { AlertRow(it, state.now, onOpenDevice) }
@@ -122,9 +123,9 @@ private fun EventsList(state: FleetUiState, device: String, devices: List<String
         item { Filters(devices, device, "event_device", onDevice) }
         val error = state.data.eventsError
         when {
-            error != null -> item { StateMessage(Icons.Filled.Warning, "Can't load events", FleetPresenter.message(error), "Retry", onRetry, danger = true) }
+            error != null -> item { StateMessage(AppIcons.Error, "Can't load events", FleetPresenter.message(error), "Retry", onRetry, danger = true) }
             !state.data.eventsLoaded -> item { SkeletonCard(lines = 4) }
-            events.isEmpty() -> item { StateMessage(Icons.Filled.Info, "No events.",
+            events.isEmpty() -> item { StateMessage(AppIcons.Empty, "No events.",
                 if (source == ALL && device == ALL) "Device, decision and vision events appear here." else "Nothing matches these filters.",
                 if (source != ALL || device != ALL) "Clear filters" else null, { onSource(ALL); onDevice(ALL) }) }
             else -> groups.forEach { (group, rows) ->
@@ -145,8 +146,12 @@ private fun EventRow(e: Log) {
         Text(clock(e.timestamp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             color = FloodGateNeutral600, modifier = Modifier.width(Gap.S40 * 2))
         Box(Modifier.padding(top = Gap.S4 / 2)) {
-            StatusIcon(when (ConsoleRules.source(e.type)) { EventSource.VISION -> Tone.INFO; EventSource.DECISION -> Tone.WARN
-                EventSource.OPERATOR -> Tone.MANUAL; EventSource.DEVICE -> Tone.NEUTRAL })
+            // Each source has its own glyph; the tone colour stays as before.
+            val source = ConsoleRules.source(e.type)
+            StatusIcon(when (source) { EventSource.VISION -> Tone.INFO; EventSource.DECISION -> Tone.WARN
+                EventSource.OPERATOR -> Tone.MANUAL; EventSource.DEVICE -> Tone.NEUTRAL },
+                icon = when (source) { EventSource.VISION -> AppIcons.Vision; EventSource.DECISION -> AppIcons.Decision
+                    EventSource.OPERATOR -> AppIcons.Operator; EventSource.DEVICE -> AppIcons.Device })
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Gap.S4)) {
             Row(horizontalArrangement = Arrangement.spacedBy(Gap.S8), verticalAlignment = Alignment.CenterVertically) {

@@ -46,6 +46,11 @@ import androidx.compose.ui.unit.dp
 import com.example.floodgate.fleet.view.pressScale
 import com.example.floodgate.fleet.view.rememberReducedMotion
 import com.example.floodgate.R
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.theme.FloodGateNeutral900
+import com.example.floodgate.ui.theme.FloodGateSize
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 import com.example.floodgate.ui.theme.FloodGateAction
 import com.example.floodgate.ui.theme.FloodGateBorderAction
 import com.example.floodgate.ui.theme.FloodGateDivider
@@ -147,11 +152,9 @@ internal fun AuthTextField(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Image(
-                                painter = painterResource(trailingIcon),
-                                contentDescription = trailingIconDescription,
-                                modifier = Modifier.size(AuthControlDimensions.IconSize)
-                            )
+                            WithContentColor(FloodGateNeutral900) {
+                                AppIcon(trailingIcon, trailingIconDescription, FloodGateSize.IconLarge)
+                            }
                         }
                     }
                 }

@@ -1,14 +1,17 @@
 package com.example.floodgate.fleet.view
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,6 +21,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.example.floodgate.fleet.model.*
 import com.example.floodgate.fleet.presenter.*
 import com.example.floodgate.ui.theme.*
+import com.example.floodgate.ui.components.AppIcon
+import com.example.floodgate.ui.components.AppIcons
+import com.example.floodgate.ui.components.WithContentColor
 
 private val Gap = FloodGateSpacing
 
@@ -85,7 +91,7 @@ private fun ProfileCard(session: Session?, onSignOut: () -> Unit) {
 private fun LockedNote() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.S8),
         modifier = Modifier.testTag("locked_note")) {
-        Icon(Icons.Filled.Lock, null, Modifier.size(FloodGateSize.IconSmall), tint = FloodGateNeutral500)
+        WithContentColor(FloodGateNeutral500) { AppIcon(AppIcons.Locked, null, FloodGateSize.IconSmall) }
         Text("Administrator access required to edit.", style = MaterialTheme.typography.bodySmall, color = FloodGateNeutral600)
     }
 }
@@ -109,17 +115,43 @@ private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, tag: St
     }
 }
 
+/**
+ * Save button and its outcome. The button answers on press (Doherty): the label and a spinner swap in at
+ * once while the server decides. A success pulses once; a failure does not, so the two never feel alike.
+ */
 @Composable
-private fun SaveRow(enabled: Boolean, saving: Boolean, result: String?, ok: Boolean, tag: String, connected: Boolean, onSave: () -> Unit) {
+private fun SaveRow(enabled: Boolean, saving: Boolean, result: String?, ok: Boolean, tag: String, connected: Boolean,
+                    label: String = "Save", onSave: () -> Unit) {
+    val reduced = rememberReducedMotion()
     if (!connected) Text("Firebase offline. Changes can be saved when the connection returns.", style = MaterialTheme.typography.bodySmall,
         color = FloodGateNeutral600)
-    result?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (ok) FloodGateChipGreenText else FloodGateDangerStrong,
-        modifier = Modifier.testTag("${tag}_result")) }
+    result?.let { ResultLine(it, ok, reduced, Modifier.testTag("${tag}_result")) }
     Button(onClick = onSave, enabled = enabled && !saving && connected, shape = RoundedCornerShape(FloodGateRadius.Card),
         colors = ButtonDefaults.buttonColors(containerColor = FloodGatePrimaryStrong, disabledContainerColor = FloodGateNeutral200,
             disabledContentColor = FloodGateNeutral600),
         modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.ButtonHeight).testTag(tag)) {
-        Text(if (saving) "Saving…" else "Save", style = MaterialTheme.typography.labelLarge)
+        SavingLabel(saving, label, reduced)
+    }
+}
+
+@Composable
+private fun SavingLabel(saving: Boolean, label: String, reduced: Boolean) {
+    IconSwap(saving, reduced) { busy ->
+        if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(FloodGateSize.IconSmall), color = FloodGateNeutral600, strokeWidth = Gap.S4 / 2)
+            Spacer(Modifier.width(Gap.S8))
+            Text("Saving…", style = MaterialTheme.typography.labelLarge)
+        } else Text(label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Outcome of a save: a check or a warning beside the message, never colour alone. */
+@Composable
+private fun ResultLine(text: String, ok: Boolean, reduced: Boolean, modifier: Modifier = Modifier) {
+    Row(modifier.confirmPulse(text.takeIf { ok }, reduced), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Gap.S8)) {
+        StatusIcon(if (ok) Tone.OK else Tone.DANGER)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) FloodGateChipGreenText else FloodGateDangerStrong)
     }
 }
 
@@ -176,6 +208,7 @@ private fun VisionForm(d: DeviceSnapshot, admin: Boolean, connected: Boolean, on
     var tierModerate by remember(d.id, initial) { mutableStateOf(initial.tiers["MODERATE"] ?: "ARM") }
     var saving by remember { mutableStateOf(false) }
     var result by remember(d.id) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
     val draft = ConfigRules.normalized(VisionConfig(minConf.toDoubleOrNull() ?: -1.0, frames.toIntOrNull() ?: -1,
         band.toDoubleOrNull() ?: -1.0, stale.toLongOrNull() ?: -1, autoClose, low.toDoubleOrNull() ?: -1.0,
         moderate.toDoubleOrNull() ?: -1.0, high.toDoubleOrNull() ?: -1.0, critical.toDoubleOrNull() ?: -1.0,
@@ -191,6 +224,11 @@ private fun VisionForm(d: DeviceSnapshot, admin: Boolean, connected: Boolean, on
         NumberField("Stale after (ms)", stale, { stale = it; edit() }, errors["staleAfterMs"], admin, "vc_stale")
         NumberField("Arm persistence (ms)", arm, { arm = it; edit() }, errors["armPersistMs"], admin, "vc_arm")
         SwitchRow("Automatic close enabled", autoClose, admin, "vc_autoclose") { autoClose = it; edit() }
+        // Hick: bands and tiers are rarely changed, so they sit behind one disclosure. A validation error
+        // inside keeps it open, so Save is never disabled for a reason the operator can't see.
+        val bandErrors = errors.keys.any { it in BAND_KEYS }
+        AdvancedToggle(advanced || bandErrors, enabled = !bandErrors) { advanced = it }
+        if (advanced || bandErrors) AdvancedSection { Column(verticalArrangement = Arrangement.spacedBy(Gap.S12)) {
         Text("Severity bands (vision level %)", style = MaterialTheme.typography.titleSmall, color = FloodGateNeutral900)
         NumberField("Low", low, { low = it; edit() }, errors["lowBand"], admin, "vc_low", decimal = true)
         NumberField("Moderate", moderate, { moderate = it; edit() }, errors["moderateBand"], admin, "vc_moderate", decimal = true)
@@ -204,9 +242,10 @@ private fun VisionForm(d: DeviceSnapshot, admin: Boolean, connected: Boolean, on
                 horizontalArrangement = Arrangement.spacedBy(Gap.S12)) {
                 Text(tier, Modifier.width(Gap.S48 * 2), style = MaterialTheme.typography.labelLarge)
                 Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = FloodGateNeutral600)
-                Icon(Icons.Filled.Lock, "Locked", Modifier.size(FloodGateSize.IconSmall), tint = FloodGateNeutral500)
+                WithContentColor(FloodGateNeutral500) { AppIcon(AppIcons.Locked, "Locked", FloodGateSize.IconSmall) }
             }
         }
+        } }
         if (admin) SaveRow(errors.isEmpty() && (draft != ConfigRules.normalized(initial) || d.visionConfig == null), saving,
             result?.first, result?.second == true, "save_vision", connected) {
             saving = true
@@ -223,7 +262,7 @@ private fun TierPicker(tier: String, value: String, enabled: Boolean, onChange: 
         Text(tier, Modifier.width(Gap.S48 * 2), style = MaterialTheme.typography.labelLarge)
         ExposedDropdownMenuBox(expanded = open && enabled, onExpandedChange = { if (enabled) open = it }, modifier = Modifier.weight(1f)) {
             OutlinedTextField(value, {}, readOnly = true, singleLine = true, enabled = enabled,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) }, shape = RoundedCornerShape(FloodGateRadius.Input),
+                trailingIcon = { AppIcon(AppIcons.Expand, null, FloodGateSize.IconLarge, Modifier.graphicsLayer { rotationZ = if (open) 180f else 0f }) }, shape = RoundedCornerShape(FloodGateRadius.Input),
                 modifier = Modifier.menuAnchor().fillMaxWidth().testTag("tier_$tier"))
             ExposedDropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
                 ConfigRules.TIER_CHOICES.forEach { option ->
@@ -232,6 +271,28 @@ private fun TierPicker(tier: String, value: String, enabled: Boolean, onChange: 
             }
         }
     }
+}
+
+private val BAND_KEYS = setOf("lowBand", "moderateBand", "highBand", "criticalBand", "bands")
+
+@Composable
+private fun AdvancedToggle(open: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val reduced = rememberReducedMotion()
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(Motion.ENTER_MS, easing = EaseOut), label = "chevron")
+    TextButton(onClick = { onChange(!open) }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.TouchTarget)
+        .testTag("vc_advanced").semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+        contentPadding = PaddingValues(horizontal = Gap.S4), colors = ButtonDefaults.textButtonColors(contentColor = FloodGatePrimaryStrong)) {
+        Text("Severity bands and response tiers", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        AppIcon(AppIcons.Expand, null, FloodGateSize.Icon,
+            Modifier.graphicsLayer { rotationZ = if (reduced) (if (open) 180f else 0f) else turn })
+    }
+}
+
+/** The opened section wipes down from the toggle, the direction it reads. Layout moves at once; only the clip animates. */
+@Composable
+private fun AdvancedSection(content: @Composable () -> Unit) {
+    val progress = rememberReveal(Unit, rememberReducedMotion(), Motion.ENTER_MS + Motion.EXIT_MS / 2)
+    Box(Modifier.revealClip({ progress.value }, RevealFrom.TOP)) { content() }
 }
 
 /** Admin only: grant viewer/operator to an existing Auth UID other than your own, or revoke a role. */
@@ -280,12 +341,12 @@ private fun UsersCard(state: FleetUiState, onSetRole: (String, Role, (String?) -
                     modifier = Modifier.heightIn(min = FloodGateSize.TouchTarget).testTag("role_${r.name}"))
             }
         }
-        result?.let { Text(it.first, style = MaterialTheme.typography.bodySmall, color = if (it.second) FloodGateChipGreenText else FloodGateDangerStrong) }
+        result?.let { ResultLine(it.first, it.second, rememberReducedMotion()) }
         Button(onClick = { busy = true; onSetRole(uid, role) { done("Saved ${role.name} for $uid.", it) } },
             enabled = uid.isNotEmpty() && uidError == null && !busy && state.connected, shape = RoundedCornerShape(FloodGateRadius.Card),
             colors = ButtonDefaults.buttonColors(containerColor = FloodGatePrimaryStrong),
             modifier = Modifier.fillMaxWidth().heightIn(min = FloodGateSize.ButtonHeight).testTag("save_role")) {
-            Text("Save role", style = MaterialTheme.typography.labelLarge)
+            SavingLabel(busy, "Save role", rememberReducedMotion())
         }
     }
 }
